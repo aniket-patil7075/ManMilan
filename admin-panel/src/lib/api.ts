@@ -1,0 +1,240 @@
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
+const TOKEN_STORAGE_KEY = 'manmilan_admin_access_token';
+const ADMIN_USER_KEY = 'manmilan_admin_user';
+
+export interface AdminUserSummary {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  role: 'USER' | 'ADMIN';
+  isVerified: boolean;
+  isEmailVerified?: boolean;
+  isPhoneVerified?: boolean;
+  isActive?: boolean;
+  isBanned: boolean;
+  lastActiveAt?: string;
+  createdAt: string;
+  profile: {
+    id?: string;
+    profileCode: string;
+    fullName?: string;
+    displayName: string;
+    gender?: string;
+    age?: number | null;
+    height?: string | null;
+    religion?: string | null;
+    motherTongue?: string | null;
+    diet?: string | null;
+    occupation: string | null;
+    highestDegree?: string | null;
+    annualIncome?: string | null;
+    currentCity: string | null;
+    bio?: string | null;
+    avatarUrl: string | null;
+    isSpotlight?: boolean;
+    completenessScore: number;
+  } | null;
+}
+
+export interface DashboardMetricsResponse {
+  metrics: {
+    totalUsers: number;
+    verifiedUsers: number;
+    pendingVerification: number;
+    bannedUsers: number;
+    totalInterests: number;
+    acceptedMatches: number;
+    openReports: number;
+    totalMessages: number;
+  };
+  profilesByGender: { gender: string; count: number }[];
+  recentUsers: AdminUserSummary[];
+}
+
+export interface AdminMatchItem {
+  id: string;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN';
+  message: string | null;
+  createdAt: string;
+  updatedAt: string;
+  sender: {
+    id: string;
+    isVerified: boolean;
+    profile: {
+      displayName: string;
+      profileCode: string;
+      avatarUrl: string | null;
+      currentCity: string | null;
+    } | null;
+  };
+  receiver: {
+    id: string;
+    isVerified: boolean;
+    profile: {
+      displayName: string;
+      profileCode: string;
+      avatarUrl: string | null;
+      currentCity: string | null;
+    } | null;
+  };
+}
+
+export interface AdminReportItem {
+  id: string;
+  reason: string;
+  details: string | null;
+  status: 'OPEN' | 'REVIEWING' | 'RESOLVED' | 'DISMISSED';
+  adminNote: string | null;
+  createdAt: string;
+  reporter: {
+    id: string;
+    email: string | null;
+    profile: { displayName: string; profileCode: string } | null;
+  };
+  reportedUser: {
+    id: string;
+    email: string | null;
+    isBanned: boolean;
+    profile: {
+      displayName: string;
+      profileCode: string;
+      avatarUrl: string | null;
+    } | null;
+  };
+}
+
+export function getStoredToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function getStoredAdmin(): { email?: string; displayName?: string } | null {
+  if (typeof window === 'undefined') return null;
+  const raw = localStorage.getItem(ADMIN_USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminSession(token: string, user: { email?: string | null; displayName?: string }) {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(user));
+}
+
+export function clearAdminSession() {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  localStorage.removeItem(ADMIN_USER_KEY);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.headers || {}),
+    },
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.message || `Request failed (${res.status})`);
+  }
+  return payload.data as T;
+}
+
+export const adminApi = {
+  async login(identifier: string, password: string) {
+    const data = await request<{
+      user: AdminUserSummary & { role: 'USER' | 'ADMIN' };
+      accessToken: string;
+      refreshToken: string;
+    }>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password }),
+    });
+
+    if (data.user.role !== 'ADMIN') {
+      throw new Error('This account does not have Admin Panel access.');
+    }
+
+    setAdminSession(data.accessToken, {
+      email: data.user.email,
+      displayName: data.user.profile?.displayName || 'ManMilan Admin',
+    });
+
+    return data;
+  },
+
+  getDashboard() {
+    return request<DashboardMetricsResponse>('/api/v1/admin/dashboard');
+  },
+
+  getUsers(search = '', filter = 'all') {
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (filter) params.set('filter', filter);
+    return request<AdminUserSummary[]>(`/api/v1/admin/users?${params.toString()}`);
+  },
+
+  verifyUser(userId: string, isVerified: boolean) {
+    return request<{ id: string; isVerified: boolean }>(
+      `/api/v1/admin/users/${userId}/verify`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ isVerified }),
+      }
+    );
+  },
+
+  updateUserStatus(
+    userId: string,
+    patch: { isBanned?: boolean; isActive?: boolean; isSpotlight?: boolean }
+  ) {
+    return request<AdminUserSummary>(`/api/v1/admin/users/${userId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  getMatches(status = 'ALL') {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    return request<AdminMatchItem[]>(`/api/v1/admin/matches?${params.toString()}`);
+  },
+
+  getReports(status = 'ALL') {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    return request<AdminReportItem[]>(`/api/v1/admin/reports?${params.toString()}`);
+  },
+
+  updateReport(
+    reportId: string,
+    payload: {
+      status: 'OPEN' | 'REVIEWING' | 'RESOLVED' | 'DISMISSED';
+      adminNote?: string;
+      banReportedUser?: boolean;
+    }
+  ) {
+    return request<AdminReportItem>(`/api/v1/admin/reports/${reportId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  broadcastNotification(title: string, body: string) {
+    return request<{ recipients: number }>('/api/v1/admin/notifications/broadcast', {
+      method: 'POST',
+      body: JSON.stringify({ title, body }),
+    });
+  },
+};

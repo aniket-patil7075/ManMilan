@@ -1,0 +1,60 @@
+import React, { useEffect } from 'react';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryProvider } from '@/services/api/queryClient';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useAppStore } from '@/store/useAppStore';
+import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
+
+// Prevent splash screen from auto-hiding until initial hydration is complete
+SplashScreen.preventAutoHideAsync().catch(() => {
+  // Splash screen might already be hidden in some environments
+});
+
+export default function RootLayout() {
+  const hydrateAuth = useAuthStore(state => state.hydrateAuth);
+  const hydrateAppSettings = useAppStore(state => state.hydrateAppSettings);
+  const hydrateDraft = useOnboardingDraftStore(state => state.hydrateDraft);
+  const isHydrated = useAuthStore(state => state.isHydrated);
+
+  useEffect(() => {
+    async function initializeApp() {
+      try {
+        await Promise.all([hydrateAuth(), hydrateAppSettings(), hydrateDraft()]);
+      } catch (error) {
+        if (__DEV__) {
+          console.error('[App Init] Failed during store hydration:', error);
+        }
+      } finally {
+        await SplashScreen.hideAsync().catch(() => {});
+      }
+    }
+
+    initializeApp();
+  }, [hydrateAuth, hydrateAppSettings, hydrateDraft]);
+
+  if (!isHydrated) {
+    return null;
+  }
+
+  return (
+    <SafeAreaProvider>
+      <QueryProvider>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: 'slide_from_right',
+          }}
+        >
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(onboarding)" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="profile" />
+        </Stack>
+      </QueryProvider>
+    </SafeAreaProvider>
+  );
+}

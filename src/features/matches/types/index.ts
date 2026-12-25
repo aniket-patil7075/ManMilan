@@ -1,0 +1,37 @@
+import { ImageSource } from 'expo-image';
+
+export interface MatchProfile {
+  id: string;
+  name: string;
+  profession: string;
+  age: number;
+  height: string;
+  income: string;
+  location: string;
+  languages: string;
+  imageSource: ImageSource | number | string;
+  isInterestSent?: boolean;
+  religion?: string;
+  maritalStatus?: string;
+  education?: string;
+  diet?: string;
+  isVerified?: boolean;
+  hasPhoto?: boolean;
+}
+
+export interface FilterCriteria {
+  location: string;
+  distance: number;
+  minAge: number;
+  maxAge: number;
+  religion?: string;
+  maritalStatus?: string;
+  height?: string;
+  education?: string;
+  profession?: string;
+  income?: string;
+  diet?: string;
+  verifiedOnly?: boolean;
+  withPhotoOnly?: boolean;
+  kundliMatch?: boolean;
+}

@@ -1,0 +1,284 @@
+import React, { useMemo, useState } from 'react';
+import { ActionSheetIOS, Alert, FlatList, Platform, StyleSheet, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useRouter } from 'expo-router';
+import { ScreenWrapper } from '@/components/common/ScreenWrapper';
+import { EmptyState } from '@/components/common/EmptyState';
+import { SearchBar } from '@/features/home/components/SearchBar';
+import { USER_PROFILE_PHOTOS } from '@/constants';
+import { MatchesHeader } from '../components/MatchesHeader';
+import { MatchListItem } from '../components/MatchListItem';
+import { FilterModal } from '../components/FilterModal';
+import { FilterCriteria, MatchProfile } from '../types';
+
+const INITIAL_MATCHES: MatchProfile[] = [
+  {
+    id: '1',
+    name: 'Aditi Juneja',
+    profession: 'Software Engineer',
+    age: 25,
+    height: '5\'3"',
+    income: '₹10L - ₹20L',
+    location: 'New Delhi, IN',
+    languages: 'Hindi, English',
+    imageSource: { uri: USER_PROFILE_PHOTOS[1] },
+    religion: 'Hindu',
+    maritalStatus: 'Never Married',
+    education: 'Bachelors',
+    diet: 'Vegetarian',
+    isVerified: true,
+    hasPhoto: true,
+  },
+  {
+    id: '2',
+    name: 'Isha Gupta',
+    profession: 'Financial Analyst',
+    age: 26,
+    height: '5\'5"',
+    income: '₹20L - ₹50L',
+    location: 'New Delhi, IN',
+    languages: 'Hindi, English',
+    imageSource: { uri: USER_PROFILE_PHOTOS[2] },
+    religion: 'Hindu',
+    maritalStatus: 'Never Married',
+    education: 'Masters',
+    diet: 'Eggetarian',
+    isVerified: true,
+    hasPhoto: true,
+  },
+  {
+    id: '3',
+    name: 'Shanaya Malik',
+    profession: 'UX Designer',
+    age: 24,
+    height: '5\'4"',
+    income: '₹10L - ₹20L',
+    location: 'Mumbai, IN',
+    languages: 'Hindi, English',
+    imageSource: { uri: USER_PROFILE_PHOTOS[0] },
+    religion: 'Muslim',
+    maritalStatus: 'Never Married',
+    education: 'Bachelors',
+    diet: 'Non-Veg',
+    isVerified: true,
+    hasPhoto: true,
+  },
+  {
+    id: '4',
+    name: 'Ananya Singh',
+    profession: 'Doctor / Physician',
+    age: 27,
+    height: '5\'6"',
+    income: '₹20L - ₹50L',
+    location: 'Bengaluru, IN',
+    languages: 'Hindi, English',
+    imageSource: { uri: USER_PROFILE_PHOTOS[3] },
+    religion: 'Sikh',
+    maritalStatus: 'Never Married',
+    education: 'Medical',
+    diet: 'Vegetarian',
+    isVerified: true,
+    hasPhoto: true,
+  },
+];
+
+export const MatchesScreen: React.FC = () => {
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [matches] = useState<MatchProfile[]>(INITIAL_MATCHES);
+  const [refreshing, setRefreshing] = useState(false);
+  const [sentInterests, setSentInterests] = useState<Record<string, boolean>>({});
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [filters, setFilters] = useState<FilterCriteria>({
+    location: 'New Delhi, India',
+    distance: 40,
+    minAge: 22,
+    maxAge: 32,
+  });
+
+  const filteredMatches = useMemo(() => {
+    let result = matches;
+
+    // Filter by Age range
+    result = result.filter(item => item.age >= filters.minAge && item.age <= filters.maxAge);
+
+    // Filter by Religion
+    if (filters.religion && filters.religion !== 'Any') {
+      result = result.filter(item => !item.religion || item.religion === filters.religion);
+    }
+
+    // Filter by Marital Status
+    if (filters.maritalStatus && filters.maritalStatus !== 'Any') {
+      result = result.filter(
+        item => !item.maritalStatus || item.maritalStatus === filters.maritalStatus
+      );
+    }
+
+    // Filter by Education
+    if (filters.education && filters.education !== 'Any') {
+      result = result.filter(
+        item =>
+          !item.education || item.education.toLowerCase().includes(filters.education!.toLowerCase())
+      );
+    }
+
+    // Filter by Diet
+    if (filters.diet && filters.diet !== 'Any') {
+      result = result.filter(item => !item.diet || item.diet === filters.diet);
+    }
+
+    // Filter by Verified Only
+    if (filters.verifiedOnly) {
+      result = result.filter(item => item.isVerified);
+    }
+
+    // Filter by Photo Only
+    if (filters.withPhotoOnly) {
+      result = result.filter(item => item.hasPhoto !== false);
+    }
+
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase().trim();
+      result = result.filter(
+        item =>
+          item.name.toLowerCase().includes(query) ||
+          item.profession.toLowerCase().includes(query) ||
+          item.location.toLowerCase().includes(query)
+      );
+    }
+
+    return result;
+  }, [matches, searchQuery, filters]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 1000);
+  };
+
+  const handleSendInterest = (id: string, name: string) => {
+    const isAlreadySent = !!sentInterests[id];
+    setSentInterests(prev => ({
+      ...prev,
+      [id]: !isAlreadySent,
+    }));
+
+    if (!isAlreadySent) {
+      Alert.alert('Interest Sent', `Your interest has been sent to ${name}.`);
+    }
+  };
+
+  const handleChatPress = (name: string) => {
+    Alert.alert('Start Chat', `Opening conversation with ${name}...`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Go to Chats',
+        onPress: () => router.push('/(tabs)/chats'),
+      },
+    ]);
+  };
+
+  const handleMorePress = (id: string, name: string) => {
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ['Cancel', 'View Full Profile', 'Share Profile', 'Block / Report'],
+          cancelButtonIndex: 0,
+          destructiveButtonIndex: 3,
+        },
+        buttonIndex => {
+          if (buttonIndex === 1) {
+            router.push(`/profile/${id}` as never);
+          }
+        }
+      );
+    } else {
+      Alert.alert(
+        name,
+        'Choose an option',
+        [
+          { text: 'View Full Profile', onPress: () => router.push(`/profile/${id}` as never) },
+          { text: 'Share Profile', onPress: () => {} },
+          { text: 'Cancel', style: 'cancel' },
+        ],
+        { cancelable: true }
+      );
+    }
+  };
+
+  const handleFilterPress = () => {
+    setIsFilterModalOpen(true);
+  };
+
+  const handleApplyFilters = (newFilters: FilterCriteria) => {
+    setFilters(newFilters);
+  };
+
+  return (
+    <ScreenWrapper
+      scrollable={false}
+      style={styles.container}
+      contentContainerStyle={styles.container}
+    >
+      <StatusBar style="dark" />
+
+      {/* Screen Header */}
+      <MatchesHeader title="Matches" onFilterPress={handleFilterPress} />
+
+      {/* Search Bar */}
+      <View style={styles.searchSection}>
+        <SearchBar value={searchQuery} onChangeText={setSearchQuery} placeholder="Search" />
+      </View>
+
+      {/* Matches List */}
+      <FlatList
+        data={filteredMatches}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => (
+          <MatchListItem
+            {...item}
+            isInterestSent={!!sentInterests[item.id]}
+            onSendInterest={() => handleSendInterest(item.id, item.name)}
+            onChatPress={() => handleChatPress(item.name)}
+            onMorePress={() => handleMorePress(item.id, item.name)}
+            onPress={() => router.push(`/profile/${item.id}` as never)}
+          />
+        )}
+        showsVerticalScrollIndicator={false}
+        refreshing={refreshing}
+        onRefresh={handleRefresh}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          <EmptyState
+            title="No Matches Found"
+            description={`No profiles match "${searchQuery}". Try searching with different keywords.`}
+          />
+        }
+      />
+
+      {/* Filter Bottom Sheet Modal */}
+      <FilterModal
+        isOpen={isFilterModalOpen}
+        onClose={() => setIsFilterModalOpen(false)}
+        onApply={handleApplyFilters}
+        initialFilters={filters}
+      />
+    </ScreenWrapper>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+  searchSection: {
+    marginBottom: 16,
+  },
+  listContent: {
+    paddingBottom: 96,
+  },
+});

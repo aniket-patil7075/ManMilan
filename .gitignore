@@ -1,5 +1,3 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
 # dependencies
 node_modules/
 
@@ -26,16 +24,19 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 
-# macOS
+# OS
 .DS_Store
+Thumbs.db
 *.pem
 
-# local env files
+# Environment files
+.env
+.env.local
 .env*.local
 
 # typescript
 *.tsbuildinfo
 
-# generated native folders
+# generated native folders (CNG)
 /ios
 /android

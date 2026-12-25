@@ -1,0 +1,28 @@
+import { ImageSource } from 'expo-image';
+
+export interface Conversation {
+  id: string;
+  name: string;
+  avatarSource: ImageSource | number | string;
+  lastMessage: string;
+  timestamp: string;
+  unreadCount?: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  text: string;
+  time: string;
+  isSender: boolean;
+  replyTo?: {
+    sender: string;
+    text: string;
+  };
+}
+
+export interface ChatPartner {
+  id: string;
+  name: string;
+  avatarSource: ImageSource | number | string;
+  isOnline?: boolean;
+}

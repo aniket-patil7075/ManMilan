@@ -1,5 +1,14 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+function normalizeApiBaseUrl(rawUrl?: string): string {
+  const trimmed = (rawUrl || 'http://localhost:4000').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return trimmed.startsWith('localhost') || trimmed.startsWith('127.0.0.1')
+      ? `http://${trimmed}`
+      : `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 
 const TOKEN_STORAGE_KEY = 'manmilan_admin_access_token';
 const ADMIN_USER_KEY = 'manmilan_admin_user';

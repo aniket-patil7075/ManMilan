@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, FlatList, Platform, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
@@ -6,10 +6,14 @@ import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
 import { SearchBar } from '@/features/home/components/SearchBar';
 import { USER_PROFILE_PHOTOS } from '@/constants';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useBlockStore } from '@/store/useBlockStore';
+import { matchesApi, profilesApi, reportsApi } from '@/services/api/manmilanApi';
 import { MatchesHeader } from '../components/MatchesHeader';
 import { MatchListItem } from '../components/MatchListItem';
 import { FilterModal } from '../components/FilterModal';
 import { FilterCriteria, MatchProfile } from '../types';
+import { buildDiscoverParams, matchesAllCriteria } from '../utils/filterProfiles';
 
 const INITIAL_MATCHES: MatchProfile[] = [
   {
@@ -84,60 +88,108 @@ const INITIAL_MATCHES: MatchProfile[] = [
 
 export const MatchesScreen: React.FC = () => {
   const router = useRouter();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
+  const blockedUsers = useBlockStore(state => state.blockedUsers);
+  const blockUser = useBlockStore(state => state.blockUser);
   const [searchQuery, setSearchQuery] = useState('');
-  const [matches] = useState<MatchProfile[]>(INITIAL_MATCHES);
+  const [matches, setMatches] = useState<MatchProfile[]>(INITIAL_MATCHES);
   const [refreshing, setRefreshing] = useState(false);
   const [sentInterests, setSentInterests] = useState<Record<string, boolean>>({});
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [filters, setFilters] = useState<FilterCriteria>({
-    location: 'New Delhi, India',
+    location: '',
     distance: 40,
     minAge: 22,
     maxAge: 32,
   });
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    profilesApi
+      .getMyFilters()
+      .then(saved => {
+        if (!active) return;
+        setFilters(prev => ({
+          ...prev,
+          minAge: saved.minAge ?? prev.minAge,
+          maxAge: saved.maxAge ?? prev.maxAge,
+          height: saved.height || 'Any',
+          education: saved.education || 'Any',
+          diet: saved.diet || 'Any',
+          location: saved.location ?? '',
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
+  const loadMatches = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const [discovered, sent] = await Promise.all([
+        profilesApi.discover(buildDiscoverParams(filters, searchQuery)),
+        matchesApi.getSentInterests().catch(() => []),
+      ]);
+
+      const sentMap: Record<string, boolean> = {};
+      sent.forEach(item => {
+        if (item.status !== 'WITHDRAWN') {
+          sentMap[item.receiverId] = true;
+        }
+      });
+
+      if (discovered.length > 0) {
+        setSentInterests(sentMap);
+        setMatches(
+          discovered.map((p, idx) => ({
+            id: p.id,
+            userId: p.userId,
+            name: p.displayName || p.fullName,
+            profession: p.occupation || 'Professional',
+            age: p.age ?? 26,
+            height: p.height || '5\'4"',
+            income: p.annualIncome || 'Not specified',
+            location: p.currentCity || 'India',
+            languages: p.motherTongue || 'Hindi, English',
+            imageSource: {
+              uri: p.avatarUrl || USER_PROFILE_PHOTOS[idx % USER_PROFILE_PHOTOS.length],
+            },
+            religion: p.religion ?? undefined,
+            maritalStatus: p.maritalStatus,
+            education: p.highestDegree ?? undefined,
+            diet: p.diet ?? undefined,
+            isVerified: Boolean(p.user?.isVerified),
+            hasPhoto: Boolean(p.avatarUrl),
+            isInterestSent: Boolean(sentMap[p.userId]),
+          }))
+        );
+      }
+    } catch {
+      // Fall back to existing list when offline
+    }
+  }, [isAuthenticated, filters, searchQuery]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadMatches();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [loadMatches]);
+
   const filteredMatches = useMemo(() => {
-    let result = matches;
+    const blockedSet = new Set(
+      blockedUsers.flatMap(b => [b.userId, b.profileId].filter(Boolean) as string[])
+    );
+    let result = matches.filter(
+      item =>
+        !blockedSet.has(item.id) &&
+        (!item.userId || !blockedSet.has(item.userId)) &&
+        matchesAllCriteria(item, filters)
+    );
 
-    // Filter by Age range
-    result = result.filter(item => item.age >= filters.minAge && item.age <= filters.maxAge);
-
-    // Filter by Religion
-    if (filters.religion && filters.religion !== 'Any') {
-      result = result.filter(item => !item.religion || item.religion === filters.religion);
-    }
-
-    // Filter by Marital Status
-    if (filters.maritalStatus && filters.maritalStatus !== 'Any') {
-      result = result.filter(
-        item => !item.maritalStatus || item.maritalStatus === filters.maritalStatus
-      );
-    }
-
-    // Filter by Education
-    if (filters.education && filters.education !== 'Any') {
-      result = result.filter(
-        item =>
-          !item.education || item.education.toLowerCase().includes(filters.education!.toLowerCase())
-      );
-    }
-
-    // Filter by Diet
-    if (filters.diet && filters.diet !== 'Any') {
-      result = result.filter(item => !item.diet || item.diet === filters.diet);
-    }
-
-    // Filter by Verified Only
-    if (filters.verifiedOnly) {
-      result = result.filter(item => item.isVerified);
-    }
-
-    // Filter by Photo Only
-    if (filters.withPhotoOnly) {
-      result = result.filter(item => item.hasPhoto !== false);
-    }
-
-    // Filter by search query
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
       result = result.filter(
@@ -149,24 +201,36 @@ export const MatchesScreen: React.FC = () => {
     }
 
     return result;
-  }, [matches, searchQuery, filters]);
+  }, [matches, searchQuery, filters, blockedUsers]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
+    await loadMatches();
+    setRefreshing(false);
   };
 
-  const handleSendInterest = (id: string, name: string) => {
-    const isAlreadySent = !!sentInterests[id];
+  const handleSendInterest = async (item: MatchProfile) => {
+    const key = item.userId || item.id;
+    const isAlreadySent = !!sentInterests[key];
+
     setSentInterests(prev => ({
       ...prev,
-      [id]: !isAlreadySent,
+      [key]: !isAlreadySent,
     }));
 
+    if (isAuthenticated && item.userId && !isAlreadySent) {
+      try {
+        await matchesApi.sendInterest(item.userId);
+      } catch (err) {
+        setSentInterests(prev => ({ ...prev, [key]: false }));
+        const msg = (err as { message?: string })?.message || 'Unable to send interest.';
+        Alert.alert('Error', msg);
+        return;
+      }
+    }
+
     if (!isAlreadySent) {
-      Alert.alert('Interest Sent', `Your interest has been sent to ${name}.`);
+      Alert.alert('Interest Sent', `Your interest has been sent to ${item.name}.`);
     }
   };
 
@@ -180,27 +244,80 @@ export const MatchesScreen: React.FC = () => {
     ]);
   };
 
-  const handleMorePress = (id: string, name: string) => {
+  const handleMorePress = (item: MatchProfile) => {
+    const confirmBlock = () => {
+      Alert.alert(
+        `Block ${item.name}?`,
+        'They will be hidden from your feed and added to Blocked Users.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Block User',
+            style: 'destructive',
+            onPress: async () => {
+              const avatarStr =
+                typeof item.imageSource === 'object' &&
+                item.imageSource !== null &&
+                'uri' in item.imageSource
+                  ? String(item.imageSource.uri)
+                  : undefined;
+              await blockUser({
+                profileId: item.id,
+                userId: item.userId,
+                name: item.name,
+                avatarUri: avatarStr,
+                reason: 'Blocked from Matches',
+                isAuthenticated,
+              });
+              Alert.alert('Blocked', `${item.name} has been blocked.`);
+            },
+          },
+        ]
+      );
+    };
+
+    const submitReport = async () => {
+      if (isAuthenticated && item.userId) {
+        try {
+          await reportsApi.create({
+            reportedUserId: item.userId,
+            reason: 'Reported from Matches',
+            details: `Member ${item.name} reported via Matches menu.`,
+          });
+          Alert.alert('Report Submitted', 'Our safety team will review this profile.');
+        } catch {
+          Alert.alert('Report Saved', 'Thank you for letting us know.');
+        }
+      } else {
+        Alert.alert('Report Submitted', 'Thank you for letting us know.');
+      }
+    };
+
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          options: ['Cancel', 'View Full Profile', 'Share Profile', 'Block / Report'],
+          options: ['Cancel', 'View Full Profile', 'Report Profile', 'Block User'],
           cancelButtonIndex: 0,
           destructiveButtonIndex: 3,
         },
         buttonIndex => {
           if (buttonIndex === 1) {
-            router.push(`/profile/${id}` as never);
+            router.push(`/profile/${item.id}` as never);
+          } else if (buttonIndex === 2) {
+            void submitReport();
+          } else if (buttonIndex === 3) {
+            confirmBlock();
           }
         }
       );
     } else {
       Alert.alert(
-        name,
+        item.name,
         'Choose an option',
         [
-          { text: 'View Full Profile', onPress: () => router.push(`/profile/${id}` as never) },
-          { text: 'Share Profile', onPress: () => {} },
+          { text: 'View Full Profile', onPress: () => router.push(`/profile/${item.id}` as never) },
+          { text: 'Report Profile', onPress: () => void submitReport() },
+          { text: 'Block User', style: 'destructive', onPress: confirmBlock },
           { text: 'Cancel', style: 'cancel' },
         ],
         { cancelable: true }
@@ -214,6 +331,18 @@ export const MatchesScreen: React.FC = () => {
 
   const handleApplyFilters = (newFilters: FilterCriteria) => {
     setFilters(newFilters);
+    if (isAuthenticated) {
+      profilesApi
+        .updateMyFilters({
+          minAge: newFilters.minAge,
+          maxAge: newFilters.maxAge,
+          height: newFilters.height || 'Any',
+          education: newFilters.education || 'Any',
+          diet: newFilters.diet || 'Any',
+          location: newFilters.location || '',
+        })
+        .catch(() => {});
+    }
   };
 
   return (
@@ -239,10 +368,10 @@ export const MatchesScreen: React.FC = () => {
         renderItem={({ item }) => (
           <MatchListItem
             {...item}
-            isInterestSent={!!sentInterests[item.id]}
-            onSendInterest={() => handleSendInterest(item.id, item.name)}
+            isInterestSent={!!sentInterests[item.userId || item.id]}
+            onSendInterest={() => handleSendInterest(item)}
             onChatPress={() => handleChatPress(item.name)}
-            onMorePress={() => handleMorePress(item.id, item.name)}
+            onMorePress={() => handleMorePress(item)}
             onPress={() => router.push(`/profile/${item.id}` as never)}
           />
         )}

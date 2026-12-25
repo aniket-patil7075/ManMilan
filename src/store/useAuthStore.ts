@@ -1,10 +1,15 @@
 import { create } from 'zustand';
+import { authApi } from '@/services/api/manmilanApi';
 import { tokenService } from '@/services/api/tokenService';
+import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
 
 export interface UserProfile {
   id: string;
   email?: string;
+  phone?: string;
   name?: string;
+  role?: 'USER' | 'ADMIN';
+  isVerified?: boolean;
   [key: string]: unknown;
 }
 
@@ -13,7 +18,7 @@ interface AuthState {
   isLoading: boolean;
   isHydrated: boolean;
   user: UserProfile | null;
-  setAuth: (token: string, user?: UserProfile) => Promise<void>;
+  setAuth: (token: string, user?: UserProfile, refreshToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   hydrateAuth: () => Promise<void>;
 }
@@ -24,8 +29,11 @@ export const useAuthStore = create<AuthState>(set => ({
   isHydrated: false,
   user: null,
 
-  setAuth: async (token: string, user?: UserProfile) => {
+  setAuth: async (token: string, user?: UserProfile, refreshToken?: string) => {
     await tokenService.setAccessToken(token);
+    if (refreshToken) {
+      await tokenService.setRefreshToken(refreshToken);
+    }
     set({
       isAuthenticated: true,
       user: user ?? null,
@@ -33,7 +41,7 @@ export const useAuthStore = create<AuthState>(set => ({
   },
 
   logout: async () => {
-    await tokenService.clearTokens();
+    await authApi.logout();
     set({
       isAuthenticated: false,
       user: null,
@@ -43,13 +51,64 @@ export const useAuthStore = create<AuthState>(set => ({
   hydrateAuth: async () => {
     try {
       const token = await tokenService.getAccessToken();
-      set({
-        isAuthenticated: !!token,
-        isHydrated: true,
-      });
+      if (!token) {
+        set({
+          isAuthenticated: false,
+          user: null,
+          isHydrated: true,
+        });
+        return;
+      }
+
+      try {
+        const me = await authApi.getMe();
+        if (me.profile) {
+          useOnboardingDraftStore.getState().updateDraft({
+            fullName: me.profile.fullName,
+            displayName: me.profile.displayName,
+            gender: me.profile.gender,
+            dateOfBirth: me.profile.dateOfBirth || '',
+            email: me.email || '',
+            mobileNo: me.phone || '',
+            highestDegree: me.profile.highestDegree || '',
+            occupation: me.profile.occupation || '',
+            employedIn: me.profile.employedIn || '',
+            annualIncome: me.profile.annualIncome || '',
+            workLocation: me.profile.workLocation || '',
+            maritalStatus: me.profile.maritalStatus || 'Never Married',
+            height: me.profile.height || '',
+            religion: me.profile.religion || '',
+            motherTongue: me.profile.motherTongue || '',
+            diet: me.profile.diet || 'Vegetarian',
+            currentCity: me.profile.currentCity || '',
+            bio: me.profile.bio || '',
+            interests: me.profile.interests || [],
+            profileImageUri: me.profile.avatarUrl || null,
+          });
+        }
+        set({
+          isAuthenticated: true,
+          user: {
+            id: me.id,
+            email: me.email ?? undefined,
+            phone: me.phone ?? undefined,
+            name: me.profile?.displayName || me.profile?.fullName,
+            role: me.role,
+            isVerified: me.isVerified,
+          },
+          isHydrated: true,
+        });
+      } catch {
+        // Keep local token state if backend is temporarily unreachable
+        set({
+          isAuthenticated: true,
+          isHydrated: true,
+        });
+      }
     } catch {
       set({
         isAuthenticated: false,
+        user: null,
         isHydrated: true,
       });
     }

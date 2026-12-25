@@ -1,17 +1,8 @@
-import React, { useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Image, ImageSource } from 'expo-image';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { LOGGED_IN_USER_PHOTO, USER_PROFILE_PHOTOS } from '@/constants';
 import { useTheme } from '@/theme';
@@ -19,6 +10,7 @@ import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { SideDrawer } from '@/components/navigation/SideDrawer';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
+import { profilesApi } from '@/services/api/manmilanApi';
 import { useOnboardingDraftStore } from '../store/useOnboardingDraftStore';
 
 const USER_PHOTOS_GALLERY = [
@@ -42,16 +34,61 @@ type ProfileTab = 'all' | 'personal' | 'career' | 'family' | 'preferences';
 
 export const MyProfileScreen: React.FC = () => {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
-  const { logout } = useAuthStore();
+  const { logout, isAuthenticated } = useAuthStore();
   const { setThemePreference } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('all');
   const draft = useOnboardingDraftStore(state => state.draft);
   const updateDraft = useOnboardingDraftStore(state => state.updateDraft);
   const [photos, setPhotos] = useState<string[]>(USER_PHOTOS_GALLERY);
+  const [profileCode, setProfileCode] = useState('MM-42839');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    profilesApi
+      .getMyProfile()
+      .then(remote => {
+        setProfileCode(remote.profileCode);
+        if (remote.photos && remote.photos.length > 0) {
+          setPhotos(remote.photos.map(ph => ph.url));
+        }
+        updateDraft({
+          fullName: remote.fullName,
+          displayName: remote.displayName,
+          gender: remote.gender,
+          dateOfBirth: remote.dateOfBirth || '',
+          highestDegree: remote.highestDegree || '',
+          occupation: remote.occupation || '',
+          employedIn: remote.employedIn || '',
+          annualIncome: remote.annualIncome || '',
+          workLocation: remote.workLocation || '',
+          maritalStatus: remote.maritalStatus || 'Never Married',
+          height: remote.height || '',
+          religion: remote.religion || '',
+          caste: remote.caste || '',
+          motherTongue: remote.motherTongue || '',
+          diet: remote.diet || 'Vegetarian',
+          currentCity: remote.currentCity || '',
+          hometown: remote.hometown || '',
+          college: remote.college || '',
+          familyType: remote.familyType || 'Nuclear Family',
+          familyValues: remote.familyValues || 'Moderate & Progressive',
+          fatherOccupation: remote.fatherOccupation || '',
+          motherOccupation: remote.motherOccupation || '',
+          siblings: remote.siblings || '',
+          bio: remote.bio || '',
+          interests: remote.interests || [],
+          profileImageUri: remote.avatarUrl || null,
+          email: remote.user?.email || draft.email,
+          mobileNo: remote.user?.phone || draft.mobileNo,
+        });
+      })
+      .catch(() => {
+        // Keep local draft when offline
+      });
+  }, [isAuthenticated, updateDraft, draft.email, draft.mobileNo]);
 
   const profileName = draft.displayName.trim() || draft.fullName.trim() || 'Ashish Singh';
   const avatarUri: ImageSource | string = {
@@ -65,10 +102,10 @@ export const MyProfileScreen: React.FC = () => {
   const profileInterests =
     draft.interests.length > 0
       ? draft.interests.map(label => ({
-        label,
-        bgLight: '#FFF1F5',
-        textLight: '#C92558',
-      }))
+          label,
+          bgLight: '#FFF1F5',
+          textLight: '#C92558',
+        }))
       : INTEREST_TAGS;
 
   // Return safely back to Home
@@ -99,7 +136,18 @@ export const MyProfileScreen: React.FC = () => {
       });
 
       if (!result.canceled && result.assets[0].uri) {
-        updateDraft({ profileImageUri: result.assets[0].uri });
+        const pickedUri = result.assets[0].uri;
+        updateDraft({ profileImageUri: pickedUri });
+        if (isAuthenticated) {
+          try {
+            const uploaded = await profilesApi.uploadAvatar(pickedUri);
+            if (uploaded.avatarUrl) {
+              updateDraft({ profileImageUri: uploaded.avatarUrl });
+            }
+          } catch {
+            // Keep local image if offline or Supabase Storage not configured
+          }
+        }
         Alert.alert('Profile Photo Updated', 'Your new profile photo is visible to all matches.');
       }
     } catch {
@@ -111,10 +159,7 @@ export const MyProfileScreen: React.FC = () => {
     try {
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permissionResult.granted) {
-        Alert.alert(
-          'Permission Required',
-          'Camera roll access is needed to upload photos.'
-        );
+        Alert.alert('Permission Required', 'Camera roll access is needed to upload photos.');
         return;
       }
 
@@ -126,7 +171,17 @@ export const MyProfileScreen: React.FC = () => {
       });
 
       if (!result.canceled && result.assets[0].uri) {
-        setPhotos(prev => [result.assets[0].uri, ...prev]);
+        const pickedUri = result.assets[0].uri;
+        let finalUrl = pickedUri;
+        if (isAuthenticated) {
+          try {
+            const uploaded = await profilesApi.uploadPhoto(pickedUri);
+            if (uploaded.url) finalUrl = uploaded.url;
+          } catch {
+            // Keep local photo URI if upload fails
+          }
+        }
+        setPhotos(prev => [finalUrl, ...prev]);
         Alert.alert('Photo Added', 'Photo successfully added to your public showcase.');
       }
     } catch {
@@ -167,7 +222,7 @@ export const MyProfileScreen: React.FC = () => {
         scrollable
         contentContainerStyle={[
           styles.container,
-          { backgroundColor: colors.background, paddingBottom: 110 },
+          { backgroundColor: colors.background, paddingBottom: 32 },
         ]}
       >
         {/* 1. Header Navigation with prominent Back to Home button */}
@@ -199,10 +254,7 @@ export const MyProfileScreen: React.FC = () => {
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Toggle Dark Mode"
-              style={[
-                styles.headerIconBtn,
-                { backgroundColor: isDark ? '#23222A' : '#F3F4F6' },
-              ]}
+              style={[styles.headerIconBtn, { backgroundColor: isDark ? '#23222A' : '#F3F4F6' }]}
             >
               <Ionicons
                 name={isDark ? 'sunny-outline' : 'moon-outline'}
@@ -216,10 +268,7 @@ export const MyProfileScreen: React.FC = () => {
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Open Menu Drawer"
-              style={[
-                styles.headerIconBtn,
-                { backgroundColor: isDark ? '#23222A' : '#F3F4F6' },
-              ]}
+              style={[styles.headerIconBtn, { backgroundColor: isDark ? '#23222A' : '#F3F4F6' }]}
             >
               <Ionicons name="menu-outline" size={22} color={colors.text} />
             </Pressable>
@@ -271,13 +320,10 @@ export const MyProfileScreen: React.FC = () => {
             </View>
 
             <View
-              style={[
-                styles.idBadgeMinimal,
-                { backgroundColor: isDark ? '#23222A' : '#F3F4F6' },
-              ]}
+              style={[styles.idBadgeMinimal, { backgroundColor: isDark ? '#23222A' : '#F3F4F6' }]}
             >
               <Text style={[styles.idBadgeMinimalText, { color: colors.textSecondary }]}>
-                ID: MM-42839
+                ID: {profileCode}
               </Text>
             </View>
           </View>
@@ -285,13 +331,8 @@ export const MyProfileScreen: React.FC = () => {
           {/* Minimal Action Buttons */}
           <View style={styles.minimalActionRow}>
             <Pressable
-              onPress={() =>
-                Alert.alert('Edit Profile', 'Redirecting to profile details editor...')
-              }
-              style={({ pressed }) => [
-                styles.minimalEditBtn,
-                { opacity: pressed ? 0.9 : 1 },
-              ]}
+              onPress={() => router.push('/profile/edit' as never)}
+              style={({ pressed }) => [styles.minimalEditBtn, { opacity: pressed ? 0.9 : 1 }]}
             >
               <Ionicons name="pencil" size={15} color="#FFFFFF" />
               <Text style={styles.minimalEditBtnText}>Edit Profile</Text>
@@ -336,11 +377,7 @@ export const MyProfileScreen: React.FC = () => {
                   styles.tabChip,
                   isSelected && styles.tabChipActive,
                   {
-                    backgroundColor: isSelected
-                      ? '#FD4C82'
-                      : isDark
-                        ? '#23222A'
-                        : '#F3F4F6',
+                    backgroundColor: isSelected ? '#FD4C82' : isDark ? '#23222A' : '#F3F4F6',
                     borderColor: isSelected
                       ? '#FD4C82'
                       : isDark
@@ -353,11 +390,7 @@ export const MyProfileScreen: React.FC = () => {
                   style={[
                     styles.tabChipText,
                     {
-                      color: isSelected
-                        ? '#FFFFFF'
-                        : isDark
-                          ? '#E2E8F0'
-                          : '#4B5563',
+                      color: isSelected ? '#FFFFFF' : isDark ? '#E2E8F0' : '#4B5563',
                       fontWeight: isSelected ? '700' : '500',
                     },
                   ]}
@@ -385,11 +418,7 @@ export const MyProfileScreen: React.FC = () => {
                 <Ionicons name="person-outline" size={18} color="#FD4C82" />
                 <Text style={[styles.cardTitle, { color: colors.text }]}>About Me</Text>
               </View>
-              <Pressable
-                onPress={() =>
-                  Alert.alert('Edit Bio', 'You can customize your bio in profile edit.')
-                }
-              >
+              <Pressable onPress={() => router.push('/profile/edit' as never)}>
                 <Text style={styles.cardActionText}>Edit</Text>
               </Pressable>
             </View>
@@ -485,10 +514,7 @@ export const MyProfileScreen: React.FC = () => {
                   ]}
                 >
                   <Text
-                    style={[
-                      styles.interestPillText,
-                      { color: isDark ? '#E2E8F0' : tag.textLight },
-                    ]}
+                    style={[styles.interestPillText, { color: isDark ? '#E2E8F0' : tag.textLight }]}
                   >
                     {tag.label}
                   </Text>
@@ -542,7 +568,11 @@ export const MyProfileScreen: React.FC = () => {
               />
               <DetailRow
                 label="Religion & Caste"
-                value={draft.religion || 'Hindu, Rajput'}
+                value={
+                  draft.caste
+                    ? `${draft.religion || 'Hindu'}, ${draft.caste}`
+                    : draft.religion || 'Hindu, Rajput'
+                }
                 isDark={isDark}
                 colors={colors}
               />
@@ -552,15 +582,10 @@ export const MyProfileScreen: React.FC = () => {
                 isDark={isDark}
                 colors={colors}
               />
-              <DetailRow
-                label="Current City"
-                value={profileCity}
-                isDark={isDark}
-                colors={colors}
-              />
+              <DetailRow label="Current City" value={profileCity} isDark={isDark} colors={colors} />
               <DetailRow
                 label="Hometown"
-                value="Jamshedpur, Jharkhand"
+                value={draft.hometown || 'Jamshedpur, Jharkhand'}
                 isLast
                 isDark={isDark}
                 colors={colors}
@@ -600,7 +625,7 @@ export const MyProfileScreen: React.FC = () => {
               />
               <DetailRow
                 label="University / College"
-                value="Delhi Technological University (DTU)"
+                value={draft.college || 'Delhi Technological University (DTU)'}
                 isDark={isDark}
                 colors={colors}
               />
@@ -644,11 +669,37 @@ export const MyProfileScreen: React.FC = () => {
             </View>
 
             <View style={styles.detailsList}>
-              <DetailRow label="Family Type" value="Nuclear Family" isDark={isDark} colors={colors} />
-              <DetailRow label="Family Values" value="Moderate / Progressive" isDark={isDark} colors={colors} />
-              <DetailRow label="Father's Occupation" value="Business Consultant" isDark={isDark} colors={colors} />
-              <DetailRow label="Mother's Occupation" value="Homemaker" isDark={isDark} colors={colors} />
-              <DetailRow label="Siblings" value="1 Younger Sister (Married)" isLast isDark={isDark} colors={colors} />
+              <DetailRow
+                label="Family Type"
+                value={draft.familyType || 'Nuclear Family'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Family Values"
+                value={draft.familyValues || 'Moderate / Progressive'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Father's Occupation"
+                value={draft.fatherOccupation || 'Business Consultant'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Mother's Occupation"
+                value={draft.motherOccupation || 'Homemaker'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Siblings"
+                value={draft.siblings || '1 Younger Sister (Married)'}
+                isLast
+                isDark={isDark}
+                colors={colors}
+              />
             </View>
           </View>
         )}
@@ -666,15 +717,43 @@ export const MyProfileScreen: React.FC = () => {
           >
             <View style={styles.cardTitleWithIcon}>
               <Ionicons name="heart-half-outline" size={18} color="#FD4C82" />
-              <Text style={[styles.cardTitle, { color: colors.text }]}>Desired Partner Preferences</Text>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                Desired Partner Preferences
+              </Text>
             </View>
 
             <View style={styles.detailsList}>
-              <DetailRow label="Age Preference" value="23 - 28 Years" isDark={isDark} colors={colors} />
-              <DetailRow label="Height" value={"5' 2\" - 5' 8\""} isDark={isDark} colors={colors} />
-              <DetailRow label="Education" value="Graduate / Post-Graduate" isDark={isDark} colors={colors} />
-              <DetailRow label="Diet Preference" value="Vegetarian / Eggetarian" isDark={isDark} colors={colors} />
-              <DetailRow label="Preferred Cities" value="Bangalore, Delhi NCR, Mumbai, Pune" isLast isDark={isDark} colors={colors} />
+              <DetailRow
+                label="Age Preference"
+                value={`${draft.preferredMinAge || 23} - ${draft.preferredMaxAge || 28} Years`}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Height"
+                value={draft.preferredHeight || '5\' 2" - 5\' 8"'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Education"
+                value={draft.preferredEducation || 'Graduate / Post-Graduate'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Diet Preference"
+                value={draft.preferredDiet || 'Vegetarian / Eggetarian'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Preferred Cities"
+                value={draft.preferredCities || 'Bangalore, Delhi NCR, Mumbai, Pune'}
+                isLast
+                isDark={isDark}
+                colors={colors}
+              />
             </View>
           </View>
         )}
@@ -698,21 +777,27 @@ export const MyProfileScreen: React.FC = () => {
           <View style={styles.verificationList}>
             <View style={styles.verificationRow}>
               <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-              <Text style={[styles.verificationLabel, { color: colors.text }]}>Government ID Verified</Text>
+              <Text style={[styles.verificationLabel, { color: colors.text }]}>
+                Government ID Verified
+              </Text>
               <View style={styles.verifiedTag}>
                 <Text style={styles.verifiedTagText}>Active</Text>
               </View>
             </View>
             <View style={styles.verificationRow}>
               <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-              <Text style={[styles.verificationLabel, { color: colors.text }]}>Phone: +91 98765 43210</Text>
+              <Text style={[styles.verificationLabel, { color: colors.text }]}>
+                Phone: +91 98765 43210
+              </Text>
               <View style={styles.verifiedTag}>
                 <Text style={styles.verifiedTagText}>Active</Text>
               </View>
             </View>
             <View style={[styles.verificationRow, { borderBottomWidth: 0 }]}>
               <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-              <Text style={[styles.verificationLabel, { color: colors.text }]}>Email: ankit1998@gmail.com</Text>
+              <Text style={[styles.verificationLabel, { color: colors.text }]}>
+                Email: ankit1998@gmail.com
+              </Text>
               <View style={styles.verifiedTag}>
                 <Text style={styles.verifiedTagText}>Active</Text>
               </View>
@@ -721,55 +806,12 @@ export const MyProfileScreen: React.FC = () => {
         </View>
       </ScreenWrapper>
 
-      {/* 12. Floating Bottom Quick Navigation Dock (Always accessible) */}
-      <View
-        style={[
-          styles.floatingBottomDock,
-          {
-            bottom: Math.max(insets.bottom, 12),
-            backgroundColor: isDark ? 'rgba(28, 27, 34, 0.94)' : 'rgba(255, 255, 255, 0.94)',
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-          },
-        ]}
-      >
-        <Pressable
-          onPress={handleGoBackHome}
-          accessibilityRole="button"
-          accessibilityLabel="Back to Home"
-          style={({ pressed }) => [
-            styles.dockHomeButton,
-            {
-              backgroundColor: isDark ? '#23222A' : '#F3F4F6',
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
-        >
-          <Ionicons name="home" size={18} color="#FD4C82" />
-          <Text style={[styles.dockHomeText, { color: colors.text }]}>Back to Home</Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() =>
-            Alert.alert('Edit Profile', 'Redirecting to profile details editor...')
-          }
-          accessibilityRole="button"
-          accessibilityLabel="Edit Profile"
-          style={({ pressed }) => [
-            styles.dockEditButton,
-            { opacity: pressed ? 0.9 : 1 },
-          ]}
-        >
-          <Ionicons name="pencil" size={16} color="#FFFFFF" />
-          <Text style={styles.dockEditText}>Edit Profile</Text>
-        </Pressable>
-      </View>
-
       {/* Side Navigation Drawer */}
       <SideDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         userName={profileName}
-        profileId="MM-42839"
+        profileId={profileCode}
         avatarSource={avatarUri}
         activeRoute="profile"
         onHomePress={() => {
@@ -777,6 +819,10 @@ export const MyProfileScreen: React.FC = () => {
           router.replace('/(tabs)');
         }}
         onMyProfilePress={() => setIsDrawerOpen(false)}
+        onBlockedUsersPress={() => {
+          setIsDrawerOpen(false);
+          router.push('/blocked-users' as never);
+        }}
         onDarkModePress={handleToggleDarkMode}
         onAlertsPress={() => {
           setIsDrawerOpen(false);
@@ -784,11 +830,11 @@ export const MyProfileScreen: React.FC = () => {
         }}
         onPrivacyPress={() => {
           setIsDrawerOpen(false);
-          Alert.alert('Privacy & Security', 'Security preferences.');
+          router.push('/settings' as never);
         }}
         onSettingsPress={() => {
           setIsDrawerOpen(false);
-          Alert.alert('Settings', 'Settings screen.');
+          router.push('/settings' as never);
         }}
         onLogoutPress={handleLogout}
       />
@@ -1177,57 +1223,5 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#10B981',
-  },
-
-  /* Floating Bottom Dock */
-  floatingBottomDock: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    height: 58,
-    borderRadius: 29,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    gap: 10,
-    borderWidth: 1,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 14,
-    elevation: 10,
-  },
-  dockHomeButton: {
-    flex: 1,
-    height: 42,
-    borderRadius: 21,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  dockHomeText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  dockEditButton: {
-    flex: 1.2,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#FD4C82',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    shadowColor: '#FD4C82',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  dockEditText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
   },
 });

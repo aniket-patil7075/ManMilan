@@ -7,8 +7,13 @@ import { ENV } from '@/config/env';
 import { normalizeApiError } from './apiError';
 import { tokenService } from './tokenService';
 
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
+
 /**
- * Production-ready centralized Axios instance.
+ * Production-ready centralized Axios instance with automatic Bearer token
+ * injection and single-flight refresh token recovery on 401 responses.
  */
 export const apiClient: AxiosInstance = axios.create({
   baseURL: ENV.api.baseUrl,
@@ -18,6 +23,40 @@ export const apiClient: AxiosInstance = axios.create({
     Accept: 'application/json',
   },
 });
+
+let refreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    try {
+      const refreshToken = await tokenService.getRefreshToken();
+      if (!refreshToken) return null;
+
+      const response = await axios.post<{
+        success: boolean;
+        data?: { accessToken: string; refreshToken: string };
+      }>(`${ENV.api.baseUrl}/auth/refresh`, { refreshToken });
+
+      const tokens = response.data?.data;
+      if (!tokens?.accessToken) return null;
+
+      await tokenService.setAccessToken(tokens.accessToken);
+      if (tokens.refreshToken) {
+        await tokenService.setRefreshToken(tokens.refreshToken);
+      }
+      return tokens.accessToken;
+    } catch {
+      await tokenService.clearTokens();
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
 
 // Request Interceptor: Injects auth token if present
 apiClient.interceptors.request.use(
@@ -33,23 +72,28 @@ apiClient.interceptors.request.use(
   }
 );
 
-// Response Interceptor: Standardizes responses and maps errors
+// Response Interceptor: Refreshes token on 401 or normalizes error
 apiClient.interceptors.response.use(
-  response => {
-    return response;
-  },
+  response => response,
   async error => {
-    const formattedError = normalizeApiError(error);
+    const originalConfig = error?.config as RetryableRequestConfig | undefined;
 
-    // If 401 Unauthorized, notify or clear session if appropriate
-    if (formattedError.statusCode === 401) {
-      // Future hook for token refresh or session logout callback
-      if (__DEV__) {
-        console.warn('[API Client] Unauthorized 401 received');
+    if (
+      error?.response?.status === 401 &&
+      originalConfig &&
+      !originalConfig._retry &&
+      !originalConfig.url?.includes('/auth/login') &&
+      !originalConfig.url?.includes('/auth/refresh')
+    ) {
+      originalConfig._retry = true;
+      const newToken = await refreshAccessToken();
+      if (newToken && originalConfig.headers) {
+        originalConfig.headers.Authorization = `Bearer ${newToken}`;
+        return apiClient.request(originalConfig);
       }
     }
 
-    return Promise.reject(formattedError);
+    return Promise.reject(normalizeApiError(error));
   }
 );
 

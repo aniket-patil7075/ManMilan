@@ -2,6 +2,7 @@ import { ImageSource } from 'expo-image';
 
 export interface MatchProfile {
   id: string;
+  userId?: string;
   name: string;
   profession: string;
   age: number;

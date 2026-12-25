@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOGGED_IN_USER_PHOTO } from '@/constants';
 import { useTheme } from '@/theme';
 
-export type DrawerRouteId = 'home' | 'profile' | 'alerts' | 'privacy' | 'settings';
+export type DrawerRouteId = 'home' | 'profile' | 'blocked' | 'alerts' | 'privacy' | 'settings';
 
 export interface SideDrawerProps {
   isOpen: boolean;
@@ -28,6 +28,7 @@ export interface SideDrawerProps {
   unreadAlertsCount?: number;
   onHomePress?: () => void;
   onMyProfilePress?: () => void;
+  onBlockedUsersPress?: () => void;
   onDarkModePress?: () => void;
   onAlertsPress?: () => void;
   onPrivacyPress?: () => void;
@@ -50,8 +51,8 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
   avatarSource = { uri: LOGGED_IN_USER_PHOTO },
   activeRoute,
   unreadAlertsCount = 3,
-  onHomePress,
   onMyProfilePress,
+  onBlockedUsersPress,
   onDarkModePress,
   onAlertsPress,
   onPrivacyPress,
@@ -107,16 +108,10 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
 
   const menuItems: MenuItemConfig[] = [
     {
-      id: 'home',
-      label: 'Home & Matches',
-      iconName: 'home-outline',
-      onPress: onHomePress,
-    },
-    {
-      id: 'profile',
-      label: 'My Profile',
-      iconName: 'person-outline',
-      onPress: onMyProfilePress,
+      id: 'blocked',
+      label: 'Blocked Users',
+      iconName: 'ban-outline',
+      onPress: onBlockedUsersPress,
     },
     {
       id: 'dark_mode',

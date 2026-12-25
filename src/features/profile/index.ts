@@ -11,4 +11,5 @@ export * from './screens/ProfileCreationStep2Screen';
 export * from './screens/ProfileCreationStep3Screen';
 export * from './screens/ProfileCreationStep4Screen';
 export * from './screens/MyProfileScreen';
+export * from './screens/EditProfileScreen';
 export * from './screens/UserProfileScreen';

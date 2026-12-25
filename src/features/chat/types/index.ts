@@ -2,6 +2,7 @@ import { ImageSource } from 'expo-image';
 
 export interface Conversation {
   id: string;
+  partnerUserId?: string;
   name: string;
   avatarSource: ImageSource | number | string;
   lastMessage: string;

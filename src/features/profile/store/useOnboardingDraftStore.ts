@@ -10,6 +10,7 @@ export interface OnboardingDraft {
   mobileNo: string;
   email: string;
   highestDegree: string;
+  college: string;
   occupation: string;
   employedIn: string;
   annualIncome: string;
@@ -17,13 +18,26 @@ export interface OnboardingDraft {
   maritalStatus: string;
   height: string;
   religion: string;
+  caste: string;
   motherTongue: string;
   diet: string;
   currentCity: string;
+  hometown: string;
   displayName: string;
   profileImageUri: string | null;
   bio: string;
   interests: string[];
+  familyType: string;
+  familyValues: string;
+  fatherOccupation: string;
+  motherOccupation: string;
+  siblings: string;
+  preferredMinAge: number;
+  preferredMaxAge: number;
+  preferredHeight: string;
+  preferredEducation: string;
+  preferredDiet: string;
+  preferredCities: string;
 }
 
 interface OnboardingDraftState {
@@ -41,6 +55,7 @@ const INITIAL_DRAFT: OnboardingDraft = {
   mobileNo: '',
   email: '',
   highestDegree: '',
+  college: '',
   occupation: '',
   employedIn: '',
   annualIncome: '',
@@ -48,13 +63,26 @@ const INITIAL_DRAFT: OnboardingDraft = {
   maritalStatus: 'Never Married',
   height: '',
   religion: '',
+  caste: '',
   motherTongue: '',
   diet: 'Vegetarian',
   currentCity: '',
+  hometown: '',
   displayName: '',
   profileImageUri: null,
   bio: '',
   interests: [],
+  familyType: 'Nuclear Family',
+  familyValues: 'Moderate & Progressive',
+  fatherOccupation: '',
+  motherOccupation: '',
+  siblings: '',
+  preferredMinAge: 23,
+  preferredMaxAge: 29,
+  preferredHeight: '5\' 2" - 5\' 8"',
+  preferredEducation: 'Graduate / Post-Graduate',
+  preferredDiet: 'Vegetarian / Eggetarian',
+  preferredCities: 'Bangalore, Delhi NCR, Mumbai, Pune',
 };
 
 /**

@@ -16,6 +16,20 @@ export interface AppConfig {
   };
 }
 
+function normalizeApiBaseUrl(rawUrl?: string): string {
+  const trimmed = (rawUrl || 'https://api.example.com/v1').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(trimmed)) {
+    const withProtocol =
+      trimmed.startsWith('localhost') ||
+      trimmed.startsWith('127.0.0.1') ||
+      /^(\d{1,3}\.){3}\d{1,3}/.test(trimmed)
+        ? `http://${trimmed}`
+        : `https://${trimmed}`;
+    return withProtocol;
+  }
+  return trimmed;
+}
+
 const environment = (process.env.EXPO_PUBLIC_APP_ENV as AppEnvironment) || 'development';
 
 export const ENV: AppConfig = Object.freeze({
@@ -24,7 +38,7 @@ export const ENV: AppConfig = Object.freeze({
   isStaging: environment === 'staging',
   isProduction: environment === 'production',
   api: {
-    baseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'https://api.example.com/v1',
+    baseUrl: normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_BASE_URL),
     timeout: Number(process.env.EXPO_PUBLIC_API_TIMEOUT) || 15000,
   },
 });

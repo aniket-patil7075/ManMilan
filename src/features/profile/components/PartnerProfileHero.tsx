@@ -13,6 +13,7 @@ export interface PartnerProfileHeroProps {
   isLiked?: boolean;
   onLikePress?: () => void;
   onSharePress?: () => void;
+  onMorePress?: () => void;
   activePhotoIndex?: number;
   totalPhotos?: number;
   onPhotoChange?: (index: number) => void;
@@ -26,6 +27,7 @@ export const PartnerProfileHero: React.FC<PartnerProfileHeroProps> = ({
   isLiked = false,
   onLikePress,
   onSharePress,
+  onMorePress,
   activePhotoIndex = 0,
   totalPhotos,
   onPhotoChange,
@@ -109,7 +111,7 @@ export const PartnerProfileHero: React.FC<PartnerProfileHeroProps> = ({
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
 
-        {/* Top Right Actions: Share & Like */}
+        {/* Top Right Actions: Share, Like & More */}
         <View style={styles.topRightActions}>
           {onSharePress ? (
             <Pressable
@@ -139,6 +141,18 @@ export const PartnerProfileHero: React.FC<PartnerProfileHeroProps> = ({
               color={isLiked ? '#FFFFFF' : '#FD4C82'}
             />
           </Pressable>
+
+          {onMorePress ? (
+            <Pressable
+              onPress={onMorePress}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+              style={[styles.circleButton, { backgroundColor: headerBtnBg }]}
+            >
+              <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, FlatList, Linking, Platform, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
@@ -6,7 +6,11 @@ import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
 import { FilterModal } from '@/features/matches/components/FilterModal';
 import { FilterCriteria } from '@/features/matches/types';
+import { matchesAllCriteria } from '@/features/matches/utils/filterProfiles';
 import { USER_PROFILE_PHOTOS } from '@/constants';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useBlockStore } from '@/store/useBlockStore';
+import { BackendInterest, matchesApi, profilesApi } from '@/services/api/manmilanApi';
 import { InboxHeader } from '../components/InboxHeader';
 import { InboxTabs } from '../components/InboxTabs';
 import { InboxProfileCard } from '../components/InboxProfileCard';
@@ -93,28 +97,147 @@ const INITIAL_INBOX_PROFILES: InboxProfile[] = [
 
 export const InboxScreen: React.FC = () => {
   const router = useRouter();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
+  const blockedUsers = useBlockStore(state => state.blockedUsers);
+  const blockUser = useBlockStore(state => state.blockUser);
   const [activeTab, setActiveTab] = useState<InboxTabType>('accepted');
   const [profiles, setProfiles] = useState<InboxProfile[]>(INITIAL_INBOX_PROFILES);
   const [refreshing, setRefreshing] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [filters, setFilters] = useState<FilterCriteria>({
-    location: 'New Delhi, India',
+    location: '',
     distance: 40,
     minAge: 22,
     maxAge: 32,
   });
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    profilesApi
+      .getMyFilters()
+      .then(saved => {
+        if (!active) return;
+        setFilters(prev => ({
+          ...prev,
+          minAge: saved.minAge ?? prev.minAge,
+          maxAge: saved.maxAge ?? prev.maxAge,
+          height: saved.height || 'Any',
+          education: saved.education || 'Any',
+          diet: saved.diet || 'Any',
+          location: saved.location ?? '',
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
+  const fetchInbox = useCallback(async (): Promise<InboxProfile[] | null> => {
+    if (!isAuthenticated) return null;
+    try {
+      const [sentList, receivedList] = await Promise.all([
+        matchesApi.getSentInterests(),
+        matchesApi.getReceivedInterests(),
+      ]);
+
+      const mapped: InboxProfile[] = [];
+
+      const mapInterest = (
+        item: BackendInterest,
+        direction: 'sent' | 'received',
+        idx: number
+      ): InboxProfile | null => {
+        const peer = direction === 'sent' ? item.receiver : item.sender;
+        const p = peer?.profile;
+        if (!p) return null;
+
+        let tabStatus: InboxTabType;
+        if (item.status === 'ACCEPTED') {
+          tabStatus = 'accepted';
+        } else if (item.status === 'PENDING') {
+          tabStatus = direction === 'sent' ? 'sent' : 'received';
+        } else {
+          return null;
+        }
+
+        return {
+          id: p.id,
+          interestId: item.id,
+          userId: peer.id,
+          name: p.displayName || p.fullName,
+          profession: p.occupation || 'Professional',
+          age: p.age ?? 26,
+          height: p.height || '5\'4"',
+          income: p.annualIncome || 'Not specified',
+          location: p.currentCity || 'India',
+          languages: p.motherTongue || 'Hindi, English',
+          imageSource: {
+            uri: p.avatarUrl || USER_PROFILE_PHOTOS[idx % USER_PROFILE_PHOTOS.length],
+          },
+          status: tabStatus,
+          religion: p.religion ?? undefined,
+          maritalStatus: p.maritalStatus,
+          education: p.highestDegree ?? undefined,
+          diet: p.diet ?? undefined,
+          isVerified: Boolean(peer.isVerified),
+          hasPhoto: Boolean(p.avatarUrl),
+        };
+      };
+
+      sentList.forEach((item, i) => {
+        const res = mapInterest(item, 'sent', i);
+        if (res) mapped.push(res);
+      });
+      receivedList.forEach((item, i) => {
+        const res = mapInterest(item, 'received', i);
+        if (res) mapped.push(res);
+      });
+
+      return mapped.length > 0 ? mapped : null;
+    } catch {
+      // Keep local data when offline
+      return null;
+    }
+  }, [isAuthenticated]);
+
+  const loadInbox = useCallback(async () => {
+    const mapped = await fetchInbox();
+    if (mapped) {
+      setProfiles(mapped);
+    }
+  }, [fetchInbox]);
+
+  useEffect(() => {
+    let active = true;
+    fetchInbox().then(mapped => {
+      if (active && mapped) {
+        setProfiles(mapped);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchInbox]);
+
   const tabProfiles = useMemo(() => {
-    return profiles.filter(
-      item => item.status === activeTab && item.age >= filters.minAge && item.age <= filters.maxAge
+    const blockedSet = new Set(
+      blockedUsers.flatMap(b => [b.userId, b.profileId].filter(Boolean) as string[])
     );
-  }, [profiles, activeTab, filters]);
+    return profiles.filter(
+      item =>
+        item.status === activeTab &&
+        !blockedSet.has(item.id) &&
+        (!item.userId || !blockedSet.has(item.userId)) &&
+        matchesAllCriteria(item, filters)
+    );
+  }, [profiles, activeTab, filters, blockedUsers]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
+    await loadInbox();
+    setRefreshing(false);
   };
 
   const handleSendMessage = (name: string) => {
@@ -145,27 +268,60 @@ export const InboxScreen: React.FC = () => {
     ]);
   };
 
-  const handleMorePress = (id: string, name: string) => {
+  const handleMorePress = (item: InboxProfile) => {
+    const confirmBlock = () => {
+      Alert.alert(
+        `Block ${item.name}?`,
+        'They will be removed from your inbox and added to Blocked Users.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Block User',
+            style: 'destructive',
+            onPress: async () => {
+              const avatarStr =
+                typeof item.imageSource === 'object' &&
+                item.imageSource !== null &&
+                'uri' in item.imageSource
+                  ? String(item.imageSource.uri)
+                  : undefined;
+              await blockUser({
+                profileId: item.id,
+                userId: item.userId,
+                name: item.name,
+                avatarUri: avatarStr,
+                reason: 'Blocked from Inbox',
+                isAuthenticated,
+              });
+              Alert.alert('Blocked', `${item.name} has been blocked.`);
+            },
+          },
+        ]
+      );
+    };
+
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          options: ['Cancel', 'View Profile', 'Remove Match', 'Block / Report'],
+          options: ['Cancel', 'View Profile', 'Block User'],
           cancelButtonIndex: 0,
-          destructiveButtonIndex: 3,
+          destructiveButtonIndex: 2,
         },
         buttonIndex => {
           if (buttonIndex === 1) {
-            router.push(`/profile/${id}` as never);
+            router.push(`/profile/${item.id}` as never);
+          } else if (buttonIndex === 2) {
+            confirmBlock();
           }
         }
       );
     } else {
       Alert.alert(
-        name,
+        item.name,
         'Match options',
         [
-          { text: 'View Profile', onPress: () => router.push(`/profile/${id}` as never) },
-          { text: 'Remove Match', style: 'destructive', onPress: () => {} },
+          { text: 'View Profile', onPress: () => router.push(`/profile/${item.id}` as never) },
+          { text: 'Block User', style: 'destructive', onPress: confirmBlock },
           { text: 'Cancel', style: 'cancel' },
         ],
         { cancelable: true }
@@ -173,15 +329,21 @@ export const InboxScreen: React.FC = () => {
     }
   };
 
-  const handleAcceptRequest = (id: string, name: string) => {
+  const handleAcceptRequest = async (item: InboxProfile) => {
     setProfiles(prev =>
-      prev.map(p => (p.id === id ? { ...p, status: 'accepted' as InboxTabType } : p))
+      prev.map(p => (p.id === item.id ? { ...p, status: 'accepted' as InboxTabType } : p))
     );
-    Alert.alert('Request Accepted', `You and ${name} can now chat and call.`);
+    if (isAuthenticated && item.interestId) {
+      await matchesApi.respondInterest(item.interestId, 'ACCEPTED').catch(() => {});
+    }
+    Alert.alert('Request Accepted', `You and ${item.name} can now chat and call.`);
   };
 
-  const handleDeclineRequest = (id: string) => {
-    setProfiles(prev => prev.filter(p => p.id !== id));
+  const handleDeclineRequest = async (item: InboxProfile) => {
+    setProfiles(prev => prev.filter(p => p.id !== item.id));
+    if (isAuthenticated && item.interestId) {
+      await matchesApi.respondInterest(item.interestId, 'DECLINED').catch(() => {});
+    }
   };
 
   return (
@@ -207,9 +369,9 @@ export const InboxScreen: React.FC = () => {
             profile={item}
             onSendMessage={() => handleSendMessage(item.name)}
             onCallPress={() => handleCall(item.name, item.phoneNumber)}
-            onMorePress={() => handleMorePress(item.id, item.name)}
-            onAccept={() => handleAcceptRequest(item.id, item.name)}
-            onDecline={() => handleDeclineRequest(item.id)}
+            onMorePress={() => handleMorePress(item)}
+            onAccept={() => handleAcceptRequest(item)}
+            onDecline={() => handleDeclineRequest(item)}
             onPress={() => router.push(`/profile/${item.id}` as never)}
           />
         )}
@@ -229,7 +391,21 @@ export const InboxScreen: React.FC = () => {
       <FilterModal
         isOpen={isFilterOpen}
         onClose={() => setIsFilterOpen(false)}
-        onApply={setFilters}
+        onApply={newFilters => {
+          setFilters(newFilters);
+          if (isAuthenticated) {
+            profilesApi
+              .updateMyFilters({
+                minAge: newFilters.minAge,
+                maxAge: newFilters.maxAge,
+                height: newFilters.height || 'Any',
+                education: newFilters.education || 'Any',
+                diet: newFilters.diet || 'Any',
+                location: newFilters.location || '',
+              })
+              .catch(() => {});
+          }
+        }}
         initialFilters={filters}
       />
     </ScreenWrapper>

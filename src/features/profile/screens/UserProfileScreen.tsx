@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -7,6 +7,9 @@ import { ImageSource } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useTheme } from '@/theme';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useBlockStore } from '@/store/useBlockStore';
+import { matchesApi, profilesApi, reportsApi } from '@/services/api/manmilanApi';
 import { PartnerProfileHero } from '../components/PartnerProfileHero';
 import { ProfileSectionHeader } from '../components/ProfileSectionHeader';
 import { ProfileDetailRow } from '../components/ProfileDetailRow';
@@ -423,9 +426,85 @@ export const UserProfileScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
+  const blockUser = useBlockStore(state => state.blockUser);
 
-  const profile = id && PARTNER_PROFILES[id] ? PARTNER_PROFILES[id] : PARTNER_PROFILES.default;
+  const fallbackProfile =
+    id && PARTNER_PROFILES[id] ? PARTNER_PROFILES[id] : PARTNER_PROFILES.default;
+  const [remoteState, setRemoteState] = useState<{
+    id: string;
+    profile: PartnerProfileData;
+    peerUserId: string | null;
+  } | null>(null);
   const [isLiked, setIsLiked] = useState(false);
+
+  const profile =
+    remoteState && id && remoteState.id === id ? remoteState.profile : fallbackProfile;
+  const peerUserId = remoteState && id && remoteState.id === id ? remoteState.peerUserId : null;
+
+  useEffect(() => {
+    if (!isAuthenticated || !id) return;
+    let active = true;
+
+    profilesApi
+      .getProfileById(id)
+      .then(remote => {
+        if (!active) return;
+        const primaryPhoto = remote.avatarUrl || USER_PROFILE_PHOTOS[0];
+        const gallery =
+          remote.photos && remote.photos.length > 0
+            ? remote.photos.map(ph => ({ uri: ph.url }))
+            : [{ uri: primaryPhoto }];
+
+        setRemoteState({
+          id,
+          peerUserId: remote.userId,
+          profile: {
+            id: remote.id,
+            name: remote.displayName || remote.fullName,
+            age: remote.age ?? 26,
+            occupation: remote.occupation || 'Professional',
+            location: remote.currentCity || 'India',
+            distance: remote.workLocation ? `${remote.workLocation}` : 'Nearby',
+            matchScore: Math.max(85, Math.min(99, remote.completenessScore || 95)),
+            isOnline: remote.isOnline,
+            isVerified: Boolean(remote.user?.isVerified),
+            image: { uri: primaryPhoto },
+            photos: gallery,
+            about:
+              remote.bio ||
+              `Hi, I'm ${remote.displayName || remote.fullName}. Looking for a genuine partner who shares similar family and life values.`,
+            interests: (remote.interests || []).map((tag, idx) => ({
+              id: String(idx + 1),
+              label: tag,
+              backgroundColor: idx % 3 === 0 ? '#FFEBEB' : idx % 3 === 1 ? '#E0F2FE' : '#FEF9C3',
+            })),
+            personalDetails: [
+              { label: 'Full Name', value: remote.fullName },
+              { label: 'D.O.B', value: remote.dateOfBirth || `${remote.age ?? 26} Years` },
+              { label: 'Height', value: remote.height || '5\' 5"' },
+              { label: 'City', value: remote.currentCity || 'India' },
+              { label: 'Preferences', value: remote.maritalStatus || 'Never Married' },
+              { label: 'Diet', value: remote.diet || 'Vegetarian' },
+              { label: 'Religion', value: remote.religion || 'Hindu' },
+            ],
+            careerDetails: [
+              { label: 'Position', value: remote.occupation || 'Professional' },
+              { label: 'Degree', value: remote.highestDegree || 'Graduate' },
+              { label: 'University', value: remote.college || 'University Graduate' },
+            ],
+            icebreakers: fallbackProfile.icebreakers,
+          },
+        });
+      })
+      .catch(() => {
+        // Keep demo profile if id is mock-only or offline
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id, isAuthenticated, fallbackProfile]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -460,12 +539,16 @@ export const UserProfileScreen: React.FC = () => {
   };
 
   const handleToggleLike = () => {
-    setIsLiked(prev => !prev);
+    const nextLiked = !isLiked;
+    setIsLiked(nextLiked);
+    if (isAuthenticated && peerUserId) {
+      matchesApi.toggleShortlist(peerUserId).catch(() => {});
+    }
     Alert.alert(
-      isLiked ? 'Removed from Liked' : 'Match Liked! ❤️',
-      isLiked
-        ? `${profile.name} removed from your saved profiles.`
-        : `${profile.name} has been added to your shortlisted matches!`
+      nextLiked ? 'Match Liked! ❤️' : 'Removed from Liked',
+      nextLiked
+        ? `${profile.name} has been added to your shortlisted matches!`
+        : `${profile.name} removed from your saved profiles.`
     );
   };
 
@@ -476,6 +559,60 @@ export const UserProfileScreen: React.FC = () => {
         text: 'Copy Link',
         onPress: () => Alert.alert('Copied', 'Profile link copied to clipboard!'),
       },
+    ]);
+  };
+
+  const handleMoreOptions = () => {
+    const confirmBlock = () => {
+      Alert.alert(
+        `Block ${profile.name}?`,
+        'They will be removed from your matches and chats and will not be able to contact you.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Block User',
+            style: 'destructive',
+            onPress: async () => {
+              const avatarStr =
+                typeof profile.image === 'object' &&
+                profile.image !== null &&
+                'uri' in profile.image
+                  ? String(profile.image.uri)
+                  : undefined;
+              await blockUser({
+                profileId: profile.id,
+                userId: peerUserId || undefined,
+                name: profile.name,
+                avatarUri: avatarStr,
+                reason: 'Blocked from profile',
+                isAuthenticated,
+              });
+              Alert.alert('Blocked', `${profile.name} has been blocked.`, [
+                { text: 'OK', onPress: handleBack },
+              ]);
+            },
+          },
+        ]
+      );
+    };
+
+    const submitReport = async () => {
+      if (isAuthenticated && peerUserId) {
+        await reportsApi
+          .create({
+            reportedUserId: peerUserId,
+            reason: 'Reported from Profile',
+            details: `${profile.name} reported via profile menu`,
+          })
+          .catch(() => {});
+      }
+      Alert.alert('Report Submitted', 'Thank you for letting us know.');
+    };
+
+    Alert.alert(profile.name, 'Profile options', [
+      { text: 'Block User', style: 'destructive', onPress: confirmBlock },
+      { text: 'Report Profile', onPress: () => void submitReport() },
+      { text: 'Cancel', style: 'cancel' },
     ]);
   };
 
@@ -509,6 +646,7 @@ export const UserProfileScreen: React.FC = () => {
           isLiked={isLiked}
           onLikePress={handleToggleLike}
           onSharePress={handleShare}
+          onMorePress={handleMoreOptions}
           activePhotoIndex={0}
         />
 

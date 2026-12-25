@@ -71,6 +71,95 @@ function computeCompleteness(profile: Record<string, unknown>): number {
   return Math.min(100, Math.round((filled / fields.length) * 100));
 }
 
+function parseHeightInches(heightStr?: string | null): number | null {
+  if (!heightStr) return null;
+  const ftInMatch = heightStr.match(/(\d+)\s*'\s*(\d+)/);
+  if (ftInMatch) {
+    return Number(ftInMatch[1]) * 12 + Number(ftInMatch[2]);
+  }
+  const cmMatch = heightStr.match(/(\d{3})\s*cm/i);
+  if (cmMatch) {
+    return Math.round(Number(cmMatch[1]) / 2.54);
+  }
+  return null;
+}
+
+function parseHeightBounds(range?: string): [number, number] | null {
+  switch (range) {
+    case '5\'0" - 5\'4"':
+      return [60, 64];
+    case '5\'5" - 5\'8"':
+      return [65, 68];
+    case '5\'9" - 6\'0"':
+      return [69, 72];
+    case '6\'1"+':
+      return [73, 96];
+    default:
+      return null;
+  }
+}
+
+function parseIncomeRangeLakhs(incomeStr?: string | null): [number, number] | null {
+  if (!incomeStr) return null;
+  const lower = incomeStr.toLowerCase();
+  if (lower.includes('crore')) {
+    return [100, 9999];
+  }
+  if (lower.includes('under')) {
+    const num = Number(incomeStr.match(/(\d+)/)?.[1] ?? 3);
+    return [0, num];
+  }
+  if (lower.includes('above')) {
+    const num = Number(incomeStr.match(/(\d+)/)?.[1] ?? 50);
+    return [num, 9999];
+  }
+  const nums = (incomeStr.match(/\d+/g) || []).map(Number);
+  if (nums.length >= 2) return [nums[0], nums[1]];
+  if (nums.length === 1) return [nums[0], nums[0] + 10];
+  return null;
+}
+
+function parseTargetIncomeBounds(bucket?: string): [number, number] | null {
+  switch (bucket) {
+    case '₹5L - ₹10L':
+      return [5, 10];
+    case '₹10L - ₹20L':
+      return [10, 20];
+    case '₹20L - ₹50L':
+      return [20, 50];
+    case '₹50L+':
+      return [50, 9999];
+    default:
+      return null;
+  }
+}
+
+const EDUCATION_SYNONYMS: Record<string, string[]> = {
+  Bachelors: ['Bachelors', 'B.Tech', 'B.E.', 'BCA', 'B.Sc', 'B.Com', 'BBA', 'B.A', 'Graduate'],
+  Masters: ['Masters', 'M.Tech', 'M.E.', 'MCA', 'M.Sc', 'M.Com', 'MBA', 'M.A', 'Post-Graduate'],
+  Doctorate: ['Doctorate', 'PhD'],
+  'CA / CS': ['CA', 'CS'],
+  Medical: ['Medical', 'MBBS', 'MD', 'BDS', 'Doctor'],
+};
+
+const PROFESSION_SYNONYMS: Record<string, string[]> = {
+  'Tech & IT': ['Tech', 'IT', 'Software', 'Developer', 'Engineer', 'Data', 'Architect'],
+  Finance: ['Finance', 'Bank', 'Account', 'CA', 'Investment', 'Analyst'],
+  Healthcare: ['Health', 'Doctor', 'Physician', 'Medical', 'Surgeon', 'Nurse'],
+  Business: ['Business', 'Entrepreneur', 'Founder', 'Director', 'Owner'],
+  'Civil Services': ['Civil', 'Govt', 'Public', 'IAS', 'IPS', 'Officer'],
+  Creative: ['Creative', 'Design', 'Art', 'Media', 'Writer', 'Photography'],
+};
+
+const saveFiltersSchema = z.object({
+  minAge: z.number().int().min(18).max(80).optional(),
+  maxAge: z.number().int().min(18).max(80).optional(),
+  height: z.string().max(60).optional(),
+  education: z.string().max(80).optional(),
+  diet: z.string().max(60).optional(),
+  location: z.string().max(120).optional(),
+});
+
 router.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const profile = await prisma.profile.findUnique({
     where: { userId: req.auth!.userId },
@@ -223,22 +312,179 @@ router.delete('/me/photos/:photoId', requireAuth, async (req: AuthenticatedReque
   res.json({ success: true, message: 'Photo deleted' });
 });
 
+router.get('/me/filters', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const profile = await prisma.profile.findUnique({
+    where: { userId: req.auth!.userId },
+    select: {
+      preferredMinAge: true,
+      preferredMaxAge: true,
+      preferredHeight: true,
+      preferredEducation: true,
+      preferredDiet: true,
+      preferredCities: true,
+    },
+  });
+
+  if (!profile) {
+    throw new ApiError(404, 'Profile not found');
+  }
+
+  res.json({
+    success: true,
+    data: {
+      minAge: profile.preferredMinAge,
+      maxAge: profile.preferredMaxAge,
+      height: profile.preferredHeight || 'Any',
+      education: profile.preferredEducation || 'Any',
+      diet: profile.preferredDiet || 'Any',
+      location: profile.preferredCities[0] || '',
+    },
+  });
+});
+
+router.put(
+  '/me/filters',
+  requireAuth,
+  validateBody(saveFiltersSchema),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as z.infer<typeof saveFiltersSchema>;
+    const cleanCity = body.location?.trim();
+
+    const updated = await prisma.profile.update({
+      where: { userId: req.auth!.userId },
+      data: {
+        ...(body.minAge !== undefined ? { preferredMinAge: body.minAge } : {}),
+        ...(body.maxAge !== undefined ? { preferredMaxAge: body.maxAge } : {}),
+        ...(body.height !== undefined
+          ? { preferredHeight: body.height === 'Any' ? null : body.height }
+          : {}),
+        ...(body.education !== undefined
+          ? { preferredEducation: body.education === 'Any' ? null : body.education }
+          : {}),
+        ...(body.diet !== undefined ? { preferredDiet: body.diet === 'Any' ? null : body.diet } : {}),
+        ...(body.location !== undefined
+          ? { preferredCities: cleanCity ? [cleanCity] : [] }
+          : {}),
+      },
+      select: {
+        preferredMinAge: true,
+        preferredMaxAge: true,
+        preferredHeight: true,
+        preferredEducation: true,
+        preferredDiet: true,
+        preferredCities: true,
+      },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        minAge: updated.preferredMinAge,
+        maxAge: updated.preferredMaxAge,
+        height: updated.preferredHeight || 'Any',
+        education: updated.preferredEducation || 'Any',
+        diet: updated.preferredDiet || 'Any',
+        location: updated.preferredCities[0] || '',
+      },
+    });
+  }
+);
+
 router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   const religion = typeof req.query.religion === 'string' ? req.query.religion : '';
   const maritalStatus = typeof req.query.maritalStatus === 'string' ? req.query.maritalStatus : '';
   const diet = typeof req.query.diet === 'string' ? req.query.diet : '';
-  const location = typeof req.query.location === 'string' ? req.query.location.trim() : '';
+  const rawLocation = typeof req.query.location === 'string' ? req.query.location.trim() : '';
   const education = typeof req.query.education === 'string' ? req.query.education : '';
   const profession = typeof req.query.profession === 'string' ? req.query.profession : '';
+  const heightFilter = typeof req.query.height === 'string' ? req.query.height : '';
+  const incomeFilter = typeof req.query.income === 'string' ? req.query.income : '';
   const verifiedOnly = req.query.verifiedOnly === 'true';
   const withPhotoOnly = req.query.withPhotoOnly === 'true';
+  const kundliMatch = req.query.kundliMatch === 'true';
   const minAge = req.query.minAge ? Number(req.query.minAge) : undefined;
   const maxAge = req.query.maxAge ? Number(req.query.maxAge) : undefined;
 
+  const locationToken =
+    rawLocation && !['any', 'anywhere', 'all', 'all cities'].includes(rawLocation.toLowerCase())
+      ? rawLocation.split(',')[0].trim()
+      : '';
+  const locationKeywords =
+    locationToken.toLowerCase() === 'bengaluru'
+      ? ['Bengaluru', 'Bangalore']
+      : locationToken.toLowerCase() === 'bangalore'
+        ? ['Bangalore', 'Bengaluru']
+        : locationToken
+          ? [locationToken]
+          : [];
+
+  let viewerReligion: string | null = null;
+  if (kundliMatch && (!religion || religion === 'Any')) {
+    const me = await prisma.profile.findUnique({
+      where: { userId: req.auth!.userId },
+      select: { religion: true },
+    });
+    viewerReligion = me?.religion || null;
+  }
+
+  const eduTerms =
+    education && education !== 'Any' ? EDUCATION_SYNONYMS[education] || [education] : [];
+  const profTerms =
+    profession && profession !== 'Any' ? PROFESSION_SYNONYMS[profession] || [profession] : [];
+
+  const andClauses: Record<string, unknown>[] = [];
+
+  if (eduTerms.length > 0) {
+    andClauses.push({
+      OR: eduTerms.map(term => ({ highestDegree: { contains: term, mode: 'insensitive' } })),
+    });
+  }
+
+  if (profTerms.length > 0) {
+    andClauses.push({
+      OR: profTerms.map(term => ({ occupation: { contains: term, mode: 'insensitive' } })),
+    });
+  }
+
+  if (locationKeywords.length > 0) {
+    andClauses.push({
+      OR: locationKeywords.flatMap(kw => [
+        { currentCity: { contains: kw, mode: 'insensitive' } },
+        { workLocation: { contains: kw, mode: 'insensitive' } },
+        { hometown: { contains: kw, mode: 'insensitive' } },
+      ]),
+    });
+  }
+
+  if (search) {
+    andClauses.push({
+      OR: [
+        { displayName: { contains: search, mode: 'insensitive' } },
+        { fullName: { contains: search, mode: 'insensitive' } },
+        { occupation: { contains: search, mode: 'insensitive' } },
+        { currentCity: { contains: search, mode: 'insensitive' } },
+      ],
+    });
+  }
+
+  const blockRows = await prisma.report.findMany({
+    where: {
+      reason: 'BLOCKED_USER',
+      status: 'OPEN',
+      OR: [{ reporterId: req.auth!.userId }, { reportedUserId: req.auth!.userId }],
+    },
+    select: { reporterId: true, reportedUserId: true },
+  });
+  const blockedUserIds = Array.from(
+    new Set(
+      blockRows.flatMap(b => [b.reporterId, b.reportedUserId]).filter(uid => uid !== req.auth!.userId)
+    )
+  );
+
   const profiles = await prisma.profile.findMany({
     where: {
-      userId: { not: req.auth!.userId },
+      userId: { notIn: [req.auth!.userId, ...blockedUserIds] },
       user: {
         isActive: true,
         isBanned: false,
@@ -253,43 +499,47 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
             },
           }
         : {}),
-      ...(religion && religion !== 'Any' ? { religion } : {}),
+      ...(religion && religion !== 'Any'
+        ? { religion }
+        : viewerReligion
+          ? { religion: viewerReligion }
+          : {}),
       ...(maritalStatus && maritalStatus !== 'Any' ? { maritalStatus } : {}),
       ...(diet && diet !== 'Any' ? { diet } : {}),
-      ...(education && education !== 'Any'
-        ? { highestDegree: { contains: education, mode: 'insensitive' } }
-        : {}),
-      ...(profession && profession !== 'Any'
-        ? { occupation: { contains: profession, mode: 'insensitive' } }
-        : {}),
-      ...(location
-        ? {
-            OR: [
-              { currentCity: { contains: location, mode: 'insensitive' } },
-              { workLocation: { contains: location, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
       ...(withPhotoOnly ? { avatarUrl: { not: null } } : {}),
-      ...(search
-        ? {
-            OR: [
-              { displayName: { contains: search, mode: 'insensitive' } },
-              { occupation: { contains: search, mode: 'insensitive' } },
-              { currentCity: { contains: search, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
+      ...(kundliMatch ? { dateOfBirth: { not: null } } : {}),
+      ...(andClauses.length > 0 ? { AND: andClauses } : {}),
     },
     include: {
       user: { select: { id: true, isVerified: true, lastActiveAt: true } },
       photos: { orderBy: { sortOrder: 'asc' } },
     },
     orderBy: [{ isSpotlight: 'desc' }, { updatedAt: 'desc' }],
-    take: 50,
+    take: 100,
   });
 
-  res.json({ success: true, data: profiles });
+  const heightBounds = heightFilter && heightFilter !== 'Any' ? parseHeightBounds(heightFilter) : null;
+  const incomeBounds = incomeFilter && incomeFilter !== 'Any' ? parseTargetIncomeBounds(incomeFilter) : null;
+
+  const filtered = profiles
+    .filter(p => {
+      if (heightBounds) {
+        const inches = parseHeightInches(p.height);
+        if (inches !== null && (inches < heightBounds[0] || inches > heightBounds[1])) {
+          return false;
+        }
+      }
+      if (incomeBounds) {
+        const range = parseIncomeRangeLakhs(p.annualIncome);
+        if (range !== null && (range[1] < incomeBounds[0] || range[0] > incomeBounds[1])) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .slice(0, 50);
+
+  res.json({ success: true, data: filtered });
 });
 
 router.get('/stories', requireAuth, async (_req: AuthenticatedRequest, res: Response) => {

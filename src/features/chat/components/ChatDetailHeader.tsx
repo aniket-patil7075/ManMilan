@@ -12,6 +12,7 @@ export interface ChatDetailHeaderProps {
   onProfilePress?: () => void;
   onVideoPress?: () => void;
   onCallPress?: () => void;
+  onMorePress?: () => void;
 }
 
 export const ChatDetailHeader: React.FC<ChatDetailHeaderProps> = ({
@@ -20,6 +21,7 @@ export const ChatDetailHeader: React.FC<ChatDetailHeaderProps> = ({
   onProfilePress,
   onVideoPress,
   onCallPress,
+  onMorePress,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
@@ -87,6 +89,22 @@ export const ChatDetailHeader: React.FC<ChatDetailHeaderProps> = ({
         >
           <Ionicons name="call" size={21} color={isDark ? colors.textSecondary : '#374151'} />
         </Pressable>
+
+        {onMorePress ? (
+          <Pressable
+            onPress={onMorePress}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Chat options"
+            style={styles.actionButton}
+          >
+            <Ionicons
+              name="ellipsis-vertical"
+              size={20}
+              color={isDark ? colors.textSecondary : '#374151'}
+            />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

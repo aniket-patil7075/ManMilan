@@ -7,6 +7,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { LOGGED_IN_USER_PHOTO } from '@/constants';
 import { useTheme } from '@/theme';
 import { useAppStore } from '@/store/useAppStore';
+import { useAuthStore } from '@/store/useAuthStore';
+import { profilesApi } from '@/services/api/manmilanApi';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { CustomTextInput } from '@/components/inputs/CustomTextInput';
 import { OnboardingStepHeader } from '../components/OnboardingStepHeader';
@@ -152,6 +154,46 @@ export const ProfileCreationStep4Screen: React.FC<ProfileCreationStep4ScreenProp
   };
 
   const finishOnboarding = async () => {
+    const isAuthenticated = useAuthStore.getState().isAuthenticated;
+    const latestDraft = useOnboardingDraftStore.getState().draft;
+    const resolvedDisplayName =
+      displayName.trim() || latestDraft.displayName.trim() || latestDraft.fullName.trim();
+
+    if (isAuthenticated) {
+      try {
+        await profilesApi.updateMyProfile({
+          profileFor: latestDraft.profileFor || 'Myself',
+          fullName: latestDraft.fullName.trim() || resolvedDisplayName || 'Member',
+          displayName: resolvedDisplayName || 'Member',
+          gender: latestDraft.gender,
+          dateOfBirth: latestDraft.dateOfBirth || undefined,
+          age: parseAge(latestDraft.dateOfBirth) ?? undefined,
+          highestDegree: latestDraft.highestDegree || undefined,
+          occupation: latestDraft.occupation || undefined,
+          employedIn: latestDraft.employedIn || undefined,
+          annualIncome: latestDraft.annualIncome || undefined,
+          workLocation: latestDraft.workLocation || undefined,
+          maritalStatus: latestDraft.maritalStatus || 'Never Married',
+          height: latestDraft.height || undefined,
+          religion: latestDraft.religion || undefined,
+          motherTongue: latestDraft.motherTongue || undefined,
+          diet: latestDraft.diet || undefined,
+          currentCity: latestDraft.currentCity || undefined,
+          bio: latestDraft.bio.trim() || undefined,
+          interests: latestDraft.interests,
+        });
+
+        if (latestDraft.profileImageUri && !latestDraft.profileImageUri.startsWith('http')) {
+          const uploaded = await profilesApi.uploadAvatar(latestDraft.profileImageUri);
+          if (uploaded.avatarUrl) {
+            updateDraft({ profileImageUri: uploaded.avatarUrl });
+          }
+        }
+      } catch {
+        // Keep local draft persisted even if offline
+      }
+    }
+
     await setOnboarded(true);
     router.replace('/(tabs)' as never);
   };

@@ -8,7 +8,7 @@ function normalizeApiBaseUrl(rawUrl?: string): string {
   return trimmed;
 }
 
-export const API_BASE_URL = normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
+export const API_BASE_URL = normalizeApiBaseUrl(process.env.API_URL);
 
 const TOKEN_STORAGE_KEY = 'manmilan_admin_access_token';
 const ADMIN_USER_KEY = 'manmilan_admin_user';

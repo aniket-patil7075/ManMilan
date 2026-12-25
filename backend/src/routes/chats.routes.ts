@@ -45,6 +45,21 @@ router.get('/conversations', requireAuth, async (req: AuthenticatedRequest, res:
     orderBy: { lastMessageAt: 'desc' },
   });
 
+  const blockRows = await prisma.report.findMany({
+    where: {
+      reason: 'BLOCKED_USER',
+      status: 'OPEN',
+      OR: [{ reporterId: userId }, { reportedUserId: userId }],
+    },
+    select: { reporterId: true, reportedUserId: true },
+  });
+  const blockedByMeSet = new Set(
+    blockRows.filter(b => b.reporterId === userId).map(b => b.reportedUserId)
+  );
+  const blockedAnySet = new Set(
+    blockRows.flatMap(b => [b.reporterId, b.reportedUserId]).filter(uid => uid !== userId)
+  );
+
   const formatted = conversations.map(conv => {
     const partner = conv.participantOneId === userId ? conv.participantTwo : conv.participantOne;
     return {
@@ -52,6 +67,8 @@ router.get('/conversations', requireAuth, async (req: AuthenticatedRequest, res:
       lastMessageAt: conv.lastMessageAt,
       lastMessage: conv.messages[0] || null,
       partner,
+      isBlockedByMe: blockedByMeSet.has(partner.id),
+      isBlocked: blockedAnySet.has(partner.id),
     };
   });
 
@@ -110,6 +127,21 @@ router.post(
       conversation.participantOneId === userId
         ? conversation.participantTwoId
         : conversation.participantOneId;
+
+    const existingBlock = await prisma.report.findFirst({
+      where: {
+        reason: 'BLOCKED_USER',
+        status: 'OPEN',
+        OR: [
+          { reporterId: userId, reportedUserId: recipientId },
+          { reporterId: recipientId, reportedUserId: userId },
+        ],
+      },
+    });
+
+    if (existingBlock) {
+      throw new ApiError(403, 'Messaging is unavailable because a block is active');
+    }
 
     const [message] = await prisma.$transaction([
       prisma.message.create({

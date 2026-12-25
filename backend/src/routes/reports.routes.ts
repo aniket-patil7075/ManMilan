@@ -13,6 +13,154 @@ const createReportSchema = z.object({
   details: z.string().max(1000).optional(),
 });
 
+const BLOCK_REASON = 'BLOCKED_USER';
+
+async function listBlockedForUser(userId: string) {
+  return prisma.report.findMany({
+    where: {
+      reporterId: userId,
+      reason: BLOCK_REASON,
+      status: 'OPEN',
+    },
+    include: {
+      reportedUser: {
+        select: {
+          id: true,
+          profile: {
+            select: {
+              id: true,
+              displayName: true,
+              fullName: true,
+              currentCity: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+}
+
+router.get('/blocked', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const blocked = await listBlockedForUser(req.auth!.userId);
+  res.json({ success: true, data: blocked });
+});
+
+router.get('/mine', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const reports = await prisma.report.findMany({
+    where: { reporterId: req.auth!.userId, status: 'OPEN' },
+    include: {
+      reportedUser: {
+        select: {
+          id: true,
+          profile: {
+            select: {
+              id: true,
+              displayName: true,
+              fullName: true,
+              currentCity: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  });
+
+  res.json({ success: true, data: reports });
+});
+
+router.post('/block/:targetUserId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const targetUserId = String(req.params.targetUserId);
+  const currentUserId = req.auth!.userId;
+
+  if (targetUserId === currentUserId) {
+    throw new ApiError(400, 'You cannot block your own account');
+  }
+
+  const targetUser = await prisma.user.findUnique({
+    where: { id: targetUserId },
+    select: { id: true },
+  });
+
+  if (!targetUser) {
+    throw new ApiError(404, 'User not found');
+  }
+
+  const existing = await prisma.report.findFirst({
+    where: {
+      reporterId: currentUserId,
+      reportedUserId: targetUserId,
+      reason: BLOCK_REASON,
+      status: 'OPEN',
+    },
+  });
+
+  const blockRecord =
+    existing ||
+    (await prisma.$transaction(async tx => {
+      await tx.shortlist.deleteMany({
+        where: {
+          OR: [
+            { userId: currentUserId, targetUserId },
+            { userId: targetUserId, targetUserId: currentUserId },
+          ],
+        },
+      });
+
+      await tx.matchInterest.updateMany({
+        where: {
+          OR: [
+            { senderId: currentUserId, receiverId: targetUserId },
+            { senderId: targetUserId, receiverId: currentUserId },
+          ],
+          status: { in: ['PENDING', 'ACCEPTED'] },
+        },
+        data: { status: 'DECLINED' },
+      });
+
+      return tx.report.create({
+        data: {
+          reporterId: currentUserId,
+          reportedUserId: targetUserId,
+          reason: BLOCK_REASON,
+          details:
+            typeof req.body?.details === 'string'
+              ? req.body.details.trim()
+              : 'Blocked by user',
+        },
+      });
+    }));
+
+  res.status(201).json({
+    success: true,
+    message: 'User blocked successfully',
+    data: blockRecord,
+  });
+});
+
+router.delete('/block/:targetUserId', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const targetUserId = String(req.params.targetUserId);
+  const currentUserId = req.auth!.userId;
+
+  await prisma.report.deleteMany({
+    where: {
+      reporterId: currentUserId,
+      reportedUserId: targetUserId,
+      reason: BLOCK_REASON,
+    },
+  });
+
+  res.json({
+    success: true,
+    message: 'User unblocked successfully',
+  });
+});
+
 router.post(
   '/',
   requireAuth,

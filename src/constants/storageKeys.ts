@@ -7,4 +7,6 @@ export const STORAGE_KEYS = {
   USER_PREFERENCES: 'manmilan_user_preferences',
   APP_THEME: 'manmilan_app_theme',
   ONBOARDING_COMPLETED: 'manmilan_onboarding_completed',
+  SETTINGS_PREFERENCES: 'manmilan_settings_preferences',
+  BLOCKED_USERS: 'manmilan_blocked_users',
 } as const;

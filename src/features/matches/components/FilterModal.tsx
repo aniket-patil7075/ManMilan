@@ -28,7 +28,7 @@ export interface FilterModalProps {
 }
 
 const DEFAULT_FILTERS: FilterCriteria = {
-  location: 'New Delhi, India',
+  location: '',
   distance: 40,
   minAge: 22,
   maxAge: 32,
@@ -74,7 +74,7 @@ const PROFESSION_OPTIONS = [
 ];
 const INCOME_OPTIONS = ['Any', '₹5L - ₹10L', '₹10L - ₹20L', '₹20L - ₹50L', '₹50L+'];
 const DIET_OPTIONS = ['Any', 'Vegetarian', 'Non-Veg', 'Eggetarian', 'Vegan', 'Jain'];
-const LOCATION_QUICK_OPTIONS = ['New Delhi', 'Mumbai', 'Bengaluru', 'Pune'];
+const LOCATION_QUICK_OPTIONS = ['All Cities', 'New Delhi', 'Mumbai', 'Bengaluru', 'Pune'];
 const DISTANCE_PRESETS = [15, 30, 50, 100];
 const AGE_PRESETS = [
   { label: '21-25', min: 21, max: 25 },
@@ -92,21 +92,42 @@ export const FilterModal: React.FC<FilterModalProps> = ({
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
 
-  // State for all filters
-  const [location, setLocation] = useState(initialFilters.location || DEFAULT_FILTERS.location);
-  const [distance, setDistance] = useState(initialFilters.distance ?? DEFAULT_FILTERS.distance);
-  const [minAge, setMinAge] = useState(initialFilters.minAge ?? DEFAULT_FILTERS.minAge);
-  const [maxAge, setMaxAge] = useState(initialFilters.maxAge ?? DEFAULT_FILTERS.maxAge);
-  const [religion, setReligion] = useState(initialFilters.religion || 'Any');
-  const [maritalStatus, setMaritalStatus] = useState(initialFilters.maritalStatus || 'Any');
-  const [height, setHeight] = useState(initialFilters.height || 'Any');
-  const [education, setEducation] = useState(initialFilters.education || 'Any');
-  const [profession, setProfession] = useState(initialFilters.profession || 'Any');
-  const [income, setIncome] = useState(initialFilters.income || 'Any');
-  const [diet, setDiet] = useState(initialFilters.diet || 'Any');
-  const [verifiedOnly, setVerifiedOnly] = useState(initialFilters.verifiedOnly ?? false);
-  const [withPhotoOnly, setWithPhotoOnly] = useState(initialFilters.withPhotoOnly ?? true);
-  const [kundliMatch, setKundliMatch] = useState(initialFilters.kundliMatch ?? false);
+  // Unapplied draft overrides on top of initialFilters (resets cleanly on dismiss/apply)
+  const [draftOverrides, setDraftOverrides] = useState<Partial<FilterCriteria>>({});
+
+  const location = draftOverrides.location ?? initialFilters.location ?? DEFAULT_FILTERS.location;
+  const distance = draftOverrides.distance ?? initialFilters.distance ?? DEFAULT_FILTERS.distance;
+  const minAge = draftOverrides.minAge ?? initialFilters.minAge ?? DEFAULT_FILTERS.minAge;
+  const maxAge = draftOverrides.maxAge ?? initialFilters.maxAge ?? DEFAULT_FILTERS.maxAge;
+  const religion = draftOverrides.religion ?? initialFilters.religion ?? 'Any';
+  const maritalStatus = draftOverrides.maritalStatus ?? initialFilters.maritalStatus ?? 'Any';
+  const height = draftOverrides.height ?? initialFilters.height ?? 'Any';
+  const education = draftOverrides.education ?? initialFilters.education ?? 'Any';
+  const profession = draftOverrides.profession ?? initialFilters.profession ?? 'Any';
+  const income = draftOverrides.income ?? initialFilters.income ?? 'Any';
+  const diet = draftOverrides.diet ?? initialFilters.diet ?? 'Any';
+  const verifiedOnly = draftOverrides.verifiedOnly ?? initialFilters.verifiedOnly ?? false;
+  const withPhotoOnly = draftOverrides.withPhotoOnly ?? initialFilters.withPhotoOnly ?? true;
+  const kundliMatch = draftOverrides.kundliMatch ?? initialFilters.kundliMatch ?? false;
+
+  const setLocation = (val: string) => setDraftOverrides(prev => ({ ...prev, location: val }));
+  const setDistance = (val: number) => setDraftOverrides(prev => ({ ...prev, distance: val }));
+  const setMinAge = (val: number) => setDraftOverrides(prev => ({ ...prev, minAge: val }));
+  const setMaxAge = (val: number) => setDraftOverrides(prev => ({ ...prev, maxAge: val }));
+  const setReligion = (val: string) => setDraftOverrides(prev => ({ ...prev, religion: val }));
+  const setMaritalStatus = (val: string) =>
+    setDraftOverrides(prev => ({ ...prev, maritalStatus: val }));
+  const setHeight = (val: string) => setDraftOverrides(prev => ({ ...prev, height: val }));
+  const setEducation = (val: string) => setDraftOverrides(prev => ({ ...prev, education: val }));
+  const setProfession = (val: string) => setDraftOverrides(prev => ({ ...prev, profession: val }));
+  const setIncome = (val: string) => setDraftOverrides(prev => ({ ...prev, income: val }));
+  const setDiet = (val: string) => setDraftOverrides(prev => ({ ...prev, diet: val }));
+  const setVerifiedOnly = (val: boolean) =>
+    setDraftOverrides(prev => ({ ...prev, verifiedOnly: val }));
+  const setWithPhotoOnly = (val: boolean) =>
+    setDraftOverrides(prev => ({ ...prev, withPhotoOnly: val }));
+  const setKundliMatch = (val: boolean) =>
+    setDraftOverrides(prev => ({ ...prev, kundliMatch: val }));
 
   const [sliderWidth, setSliderWidth] = useState(300);
 
@@ -148,25 +169,13 @@ export const FilterModal: React.FC<FilterModalProps> = ({
         useNativeDriver: true,
       }),
     ]).start(() => {
+      setDraftOverrides({});
       onClose();
     });
   };
 
   const handleClear = () => {
-    setLocation(DEFAULT_FILTERS.location);
-    setDistance(DEFAULT_FILTERS.distance);
-    setMinAge(DEFAULT_FILTERS.minAge);
-    setMaxAge(DEFAULT_FILTERS.maxAge);
-    setReligion(DEFAULT_FILTERS.religion || 'Any');
-    setMaritalStatus(DEFAULT_FILTERS.maritalStatus || 'Any');
-    setHeight(DEFAULT_FILTERS.height || 'Any');
-    setEducation(DEFAULT_FILTERS.education || 'Any');
-    setProfession(DEFAULT_FILTERS.profession || 'Any');
-    setIncome(DEFAULT_FILTERS.income || 'Any');
-    setDiet(DEFAULT_FILTERS.diet || 'Any');
-    setVerifiedOnly(false);
-    setWithPhotoOnly(true);
-    setKundliMatch(false);
+    setDraftOverrides({ ...DEFAULT_FILTERS });
   };
 
   const handleSave = () => {
@@ -433,7 +442,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
                 <TextInput
                   value={location}
                   onChangeText={setLocation}
-                  placeholder="Enter city or location..."
+                  placeholder="All Cities (e.g., New Delhi, Mumbai)"
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { color: colors.text }]}
                 />
@@ -441,37 +450,41 @@ export const FilterModal: React.FC<FilterModalProps> = ({
 
               {/* Location Quick Chips */}
               <View style={styles.quickChipsRow}>
-                {LOCATION_QUICK_OPTIONS.map(city => (
-                  <Pressable
-                    key={city}
-                    onPress={() => setLocation(city)}
-                    style={[
-                      styles.quickPill,
-                      location.includes(city) && styles.quickPillActive,
-                      {
-                        backgroundColor: location.includes(city)
-                          ? isDark
-                            ? 'rgba(253, 76, 130, 0.2)'
-                            : '#FFEBF2'
-                          : isDark
-                            ? '#23222A'
-                            : '#F3F4F6',
-                        borderColor: location.includes(city) ? '#FD4C82' : 'transparent',
-                      },
-                    ]}
-                  >
-                    <Text
+                {LOCATION_QUICK_OPTIONS.map(city => {
+                  const isSelected =
+                    city === 'All Cities' ? location.trim() === '' : location.includes(city);
+                  return (
+                    <Pressable
+                      key={city}
+                      onPress={() => setLocation(city === 'All Cities' ? '' : city)}
                       style={[
-                        styles.quickPillText,
+                        styles.quickPill,
+                        isSelected && styles.quickPillActive,
                         {
-                          color: location.includes(city) ? '#FD4C82' : colors.textSecondary,
+                          backgroundColor: isSelected
+                            ? isDark
+                              ? 'rgba(253, 76, 130, 0.2)'
+                              : '#FFEBF2'
+                            : isDark
+                              ? '#23222A'
+                              : '#F3F4F6',
+                          borderColor: isSelected ? '#FD4C82' : 'transparent',
                         },
                       ]}
                     >
-                      {city}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        style={[
+                          styles.quickPillText,
+                          {
+                            color: isSelected ? '#FD4C82' : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        {city}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
 
               {/* Distance Slider */}

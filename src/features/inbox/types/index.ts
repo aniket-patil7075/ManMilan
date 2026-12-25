@@ -4,6 +4,8 @@ export type InboxTabType = 'accepted' | 'sent' | 'received';
 
 export interface InboxProfile {
   id: string;
+  interestId?: string;
+  userId?: string;
   name: string;
   profession: string;
   age: number;
@@ -14,4 +16,10 @@ export interface InboxProfile {
   imageSource: ImageSource | number | string;
   status: InboxTabType;
   phoneNumber?: string;
+  religion?: string;
+  maritalStatus?: string;
+  education?: string;
+  diet?: string;
+  isVerified?: boolean;
+  hasPhoto?: boolean;
 }

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '@/services/api/queryClient';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
+import { useBlockStore } from '@/store/useBlockStore';
 import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
 
 // Prevent splash screen from auto-hiding until initial hydration is complete
@@ -15,13 +16,21 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 export default function RootLayout() {
   const hydrateAuth = useAuthStore(state => state.hydrateAuth);
   const hydrateAppSettings = useAppStore(state => state.hydrateAppSettings);
+  const hydrateBlockedUsers = useBlockStore(state => state.hydrateBlockedUsers);
+  const syncBlockedFromBackend = useBlockStore(state => state.syncFromBackend);
   const hydrateDraft = useOnboardingDraftStore(state => state.hydrateDraft);
   const isHydrated = useAuthStore(state => state.isHydrated);
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
 
   useEffect(() => {
     async function initializeApp() {
       try {
-        await Promise.all([hydrateAuth(), hydrateAppSettings(), hydrateDraft()]);
+        await Promise.all([
+          hydrateAuth(),
+          hydrateAppSettings(),
+          hydrateBlockedUsers(),
+          hydrateDraft(),
+        ]);
       } catch (error) {
         if (__DEV__) {
           console.error('[App Init] Failed during store hydration:', error);
@@ -32,7 +41,13 @@ export default function RootLayout() {
     }
 
     initializeApp();
-  }, [hydrateAuth, hydrateAppSettings, hydrateDraft]);
+  }, [hydrateAuth, hydrateAppSettings, hydrateBlockedUsers, hydrateDraft]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      syncBlockedFromBackend().catch(() => {});
+    }
+  }, [isAuthenticated, syncBlockedFromBackend]);
 
   if (!isHydrated) {
     return null;
@@ -52,6 +67,9 @@ export default function RootLayout() {
           <Stack.Screen name="(onboarding)" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="notifications" />
+          <Stack.Screen name="blocked-users" />
+          <Stack.Screen name="shortlisted" />
+          <Stack.Screen name="settings" />
           <Stack.Screen name="profile" />
         </Stack>
       </QueryProvider>

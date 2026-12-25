@@ -72,6 +72,21 @@ router.post(
       throw new ApiError(404, 'Target profile is unavailable');
     }
 
+    const existingBlock = await prisma.report.findFirst({
+      where: {
+        reason: 'BLOCKED_USER',
+        status: 'OPEN',
+        OR: [
+          { reporterId: req.auth!.userId, reportedUserId: receiverId },
+          { reporterId: receiverId, reportedUserId: req.auth!.userId },
+        ],
+      },
+    });
+
+    if (existingBlock) {
+      throw new ApiError(403, 'Cannot send interest because a block is active');
+    }
+
     const senderProfile = await prisma.profile.findUnique({
       where: { userId: req.auth!.userId },
       select: { displayName: true },

@@ -1,0 +1,449 @@
+import { http } from './apiClient';
+import { tokenService } from './tokenService';
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  message?: string;
+  data: T;
+}
+
+export interface BackendPhoto {
+  id: string;
+  url: string;
+  isPrimary: boolean;
+  sortOrder: number;
+}
+
+export interface BackendProfile {
+  id: string;
+  userId: string;
+  profileCode: string;
+  profileFor: string;
+  fullName: string;
+  displayName: string;
+  gender: 'Male' | 'Female';
+  dateOfBirth: string | null;
+  age: number | null;
+  height: string | null;
+  maritalStatus: string;
+  religion: string | null;
+  caste: string | null;
+  motherTongue: string | null;
+  diet: string | null;
+  currentCity: string | null;
+  hometown: string | null;
+  highestDegree: string | null;
+  college: string | null;
+  occupation: string | null;
+  employedIn: string | null;
+  annualIncome: string | null;
+  workLocation: string | null;
+  bio: string | null;
+  interests: string[];
+  familyType: string | null;
+  familyValues: string | null;
+  fatherOccupation: string | null;
+  motherOccupation: string | null;
+  siblings: string | null;
+  avatarUrl: string | null;
+  isOnline: boolean;
+  isSpotlight: boolean;
+  completenessScore: number;
+  profileViews: number;
+  photos?: BackendPhoto[];
+  user?: {
+    id: string;
+    email?: string | null;
+    phone?: string | null;
+    isVerified: boolean;
+    isEmailVerified?: boolean;
+    isPhoneVerified?: boolean;
+    lastActiveAt?: string;
+  };
+}
+
+export interface AuthSessionData {
+  user: {
+    id: string;
+    email: string | null;
+    phone: string | null;
+    role: 'USER' | 'ADMIN';
+    isVerified: boolean;
+    profile: BackendProfile | null;
+  };
+  accessToken: string;
+  refreshToken: string;
+  devOtp?: string;
+}
+
+export interface BackendStory {
+  id: string;
+  userId: string;
+  mediaUrl: string;
+  caption: string | null;
+  user: {
+    id: string;
+    isVerified: boolean;
+    profile: {
+      displayName: string;
+      avatarUrl: string | null;
+      isOnline: boolean;
+    } | null;
+  };
+}
+
+export interface BackendInterest {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN';
+  message: string | null;
+  createdAt: string;
+  updatedAt: string;
+  sender?: {
+    id: string;
+    isVerified: boolean;
+    profile: BackendProfile | null;
+  };
+  receiver?: {
+    id: string;
+    isVerified: boolean;
+    profile: BackendProfile | null;
+  };
+}
+
+export interface BackendShortlistItem {
+  id: string;
+  userId: string;
+  targetUserId: string;
+  createdAt: string;
+  target: {
+    id: string;
+    isVerified: boolean;
+    profile: BackendProfile | null;
+  };
+}
+
+export interface BackendConversationSummary {
+  id: string;
+  lastMessageAt: string;
+  isBlocked?: boolean;
+  isBlockedByMe?: boolean;
+  lastMessage: {
+    id: string;
+    senderId: string;
+    content: string;
+    isRead: boolean;
+    createdAt: string;
+  } | null;
+  partner: {
+    id: string;
+    isVerified: boolean;
+    profile: {
+      displayName: string;
+      avatarUrl: string | null;
+      isOnline: boolean;
+      occupation: string | null;
+    } | null;
+  };
+}
+
+export interface BackendChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface BackendNotification {
+  id: string;
+  type: 'INTEREST_RECEIVED' | 'INTEREST_ACCEPTED' | 'MESSAGE' | 'PROFILE_VIEW' | 'SYSTEM';
+  title: string;
+  body: string;
+  data: Record<string, unknown> | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface BackendSafetyReport {
+  id: string;
+  reportedUserId: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+  reportedUser?: {
+    id: string;
+    profile: {
+      id: string;
+      displayName: string;
+      fullName: string;
+      currentCity: string | null;
+      avatarUrl: string | null;
+    } | null;
+  };
+}
+
+export interface DiscoverParams {
+  search?: string;
+  minAge?: number;
+  maxAge?: number;
+  location?: string;
+  distance?: number;
+  religion?: string;
+  maritalStatus?: string;
+  height?: string;
+  education?: string;
+  profession?: string;
+  income?: string;
+  diet?: string;
+  verifiedOnly?: boolean;
+  withPhotoOnly?: boolean;
+  kundliMatch?: boolean;
+}
+
+export interface SavedFilterPreferences {
+  minAge: number;
+  maxAge: number;
+  height: string;
+  education: string;
+  diet: string;
+  location: string;
+}
+
+function buildImageFormData(uri: string, fieldName = 'file'): FormData {
+  const formData = new FormData();
+  const filename = uri.split('/').pop() || 'upload.jpg';
+  const ext = filename.split('.').pop()?.toLowerCase();
+  const mimeType = ext === 'png' ? 'image/png' : 'image/jpeg';
+
+  formData.append(fieldName, {
+    uri,
+    name: filename,
+    type: mimeType,
+  } as unknown as Blob);
+
+  return formData;
+}
+
+export const authApi = {
+  async register(payload: { fullName: string; identifier: string; password: string }) {
+    const res = await http.post<ApiEnvelope<AuthSessionData>>('/auth/register', payload);
+    await Promise.all([
+      tokenService.setAccessToken(res.data.accessToken),
+      tokenService.setRefreshToken(res.data.refreshToken),
+    ]);
+    return res.data;
+  },
+
+  async verifyOtp(payload: { identifier: string; code: string }) {
+    const res = await http.post<ApiEnvelope<unknown>>('/auth/verify-otp', payload);
+    return res;
+  },
+
+  async resendOtp(payload: { identifier: string }) {
+    const res = await http.post<ApiEnvelope<unknown> & { devOtp?: string }>(
+      '/auth/resend-otp',
+      payload
+    );
+    return res;
+  },
+
+  async login(payload: { identifier: string; password: string }) {
+    const res = await http.post<ApiEnvelope<AuthSessionData>>('/auth/login', payload);
+    await Promise.all([
+      tokenService.setAccessToken(res.data.accessToken),
+      tokenService.setRefreshToken(res.data.refreshToken),
+    ]);
+    return res.data;
+  },
+
+  async getMe() {
+    const res = await http.get<ApiEnvelope<AuthSessionData['user']>>('/auth/me');
+    return res.data;
+  },
+
+  async logout() {
+    const refreshToken = await tokenService.getRefreshToken();
+    try {
+      await http.post('/auth/logout', { refreshToken });
+    } catch {
+      // Clear local session even if server is unreachable
+    }
+    await tokenService.clearTokens();
+  },
+};
+
+export const profilesApi = {
+  async getMyProfile() {
+    const res = await http.get<ApiEnvelope<BackendProfile>>('/profiles/me');
+    return res.data;
+  },
+
+  async updateMyProfile(payload: Record<string, unknown>) {
+    const res = await http.put<ApiEnvelope<BackendProfile>>('/profiles/me', payload);
+    return res.data;
+  },
+
+  async uploadAvatar(uri: string) {
+    const formData = buildImageFormData(uri);
+    const res = await http.post<ApiEnvelope<{ avatarUrl: string; storagePath: string }>>(
+      '/profiles/me/avatar',
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+    return res.data;
+  },
+
+  async uploadPhoto(uri: string) {
+    const formData = buildImageFormData(uri);
+    const res = await http.post<ApiEnvelope<BackendPhoto>>('/profiles/me/photos', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+
+  async deletePhoto(photoId: string) {
+    return http.delete<ApiEnvelope<unknown>>(`/profiles/me/photos/${photoId}`);
+  },
+
+  async discover(params: DiscoverParams = {}) {
+    const res = await http.get<ApiEnvelope<BackendProfile[]>>('/profiles/discover', { params });
+    return res.data;
+  },
+
+  async getMyFilters() {
+    const res = await http.get<ApiEnvelope<SavedFilterPreferences>>('/profiles/me/filters');
+    return res.data;
+  },
+
+  async updateMyFilters(payload: Partial<SavedFilterPreferences>) {
+    const res = await http.put<ApiEnvelope<SavedFilterPreferences>>(
+      '/profiles/me/filters',
+      payload
+    );
+    return res.data;
+  },
+
+  async getStories() {
+    const res = await http.get<ApiEnvelope<BackendStory[]>>('/profiles/stories');
+    return res.data;
+  },
+
+  async getProfileById(id: string) {
+    const res = await http.get<ApiEnvelope<BackendProfile>>(`/profiles/${id}`);
+    return res.data;
+  },
+};
+
+export const matchesApi = {
+  async getSentInterests() {
+    const res = await http.get<ApiEnvelope<BackendInterest[]>>('/matches/interests/sent');
+    return res.data;
+  },
+
+  async getReceivedInterests() {
+    const res = await http.get<ApiEnvelope<BackendInterest[]>>('/matches/interests/received');
+    return res.data;
+  },
+
+  async sendInterest(receiverId: string, message?: string) {
+    const res = await http.post<ApiEnvelope<BackendInterest>>('/matches/interests', {
+      receiverId,
+      message,
+    });
+    return res.data;
+  },
+
+  async respondInterest(interestId: string, status: 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN') {
+    const res = await http.patch<ApiEnvelope<BackendInterest>>(`/matches/interests/${interestId}`, {
+      status,
+    });
+    return res.data;
+  },
+
+  async toggleShortlist(targetUserId: string) {
+    const res = await http.post<{ success: boolean; shortlisted: boolean }>(
+      `/matches/shortlist/${targetUserId}`
+    );
+    return res;
+  },
+
+  async getShortlist() {
+    const res = await http.get<ApiEnvelope<BackendShortlistItem[]>>('/matches/shortlist');
+    return res.data;
+  },
+};
+
+export const chatsApi = {
+  async getConversations() {
+    const res = await http.get<ApiEnvelope<BackendConversationSummary[]>>('/chats/conversations');
+    return res.data;
+  },
+
+  async getMessages(conversationId: string) {
+    const res = await http.get<ApiEnvelope<BackendChatMessage[]>>(
+      `/chats/conversations/${conversationId}/messages`
+    );
+    return res.data;
+  },
+
+  async sendMessage(conversationId: string, content: string) {
+    const res = await http.post<ApiEnvelope<BackendChatMessage>>(
+      `/chats/conversations/${conversationId}/messages`,
+      { content }
+    );
+    return res.data;
+  },
+
+  async markRead(conversationId: string) {
+    return http.patch<ApiEnvelope<unknown>>(`/chats/conversations/${conversationId}/read`);
+  },
+};
+
+export const notificationsApi = {
+  async list() {
+    const res =
+      await http.get<ApiEnvelope<{ items: BackendNotification[]; unreadCount: number }>>(
+        '/notifications'
+      );
+    return res.data;
+  },
+
+  async markRead(id: string) {
+    return http.patch<ApiEnvelope<unknown>>(`/notifications/${id}/read`);
+  },
+
+  async markAllRead() {
+    return http.patch<ApiEnvelope<unknown>>('/notifications/read-all');
+  },
+};
+
+export const reportsApi = {
+  async create(payload: { reportedUserId: string; reason: string; details?: string }) {
+    return http.post<ApiEnvelope<unknown>>('/reports', payload);
+  },
+
+  async getMine() {
+    const res = await http.get<ApiEnvelope<BackendSafetyReport[]>>('/reports/mine');
+    return res.data;
+  },
+
+  async getBlocked() {
+    const res = await http.get<ApiEnvelope<BackendSafetyReport[]>>('/reports/blocked');
+    return res.data;
+  },
+
+  async blockUser(targetUserId: string, details?: string) {
+    const res = await http.post<ApiEnvelope<BackendSafetyReport>>(
+      `/reports/block/${targetUserId}`,
+      details ? { details } : undefined
+    );
+    return res.data;
+  },
+
+  async unblockUser(targetUserId: string) {
+    return http.delete<ApiEnvelope<unknown>>(`/reports/block/${targetUserId}`);
+  },
+};

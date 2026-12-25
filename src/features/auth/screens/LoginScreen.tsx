@@ -4,6 +4,9 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { useAppStore } from '@/store/useAppStore';
+import { useAuthStore } from '@/store/useAuthStore';
+import { authApi } from '@/services/api/manmilanApi';
+import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { CustomTextInput } from '@/components/inputs/CustomTextInput';
 import { CustomButton } from '@/components/buttons/CustomButton';
@@ -23,6 +26,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const setOnboarded = useAppStore(state => state.setOnboarded);
+  const setAuth = useAuthStore(state => state.setAuth);
+  const updateDraft = useOnboardingDraftStore(state => state.updateDraft);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -54,12 +59,59 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
     setIsLoading(true);
     try {
+      const session = await authApi.login({
+        identifier: identifier.trim(),
+        password,
+      });
+
+      await setAuth(
+        session.accessToken,
+        {
+          id: session.user.id,
+          email: session.user.email ?? undefined,
+          phone: session.user.phone ?? undefined,
+          name: session.user.profile?.displayName || session.user.profile?.fullName,
+          role: session.user.role,
+          isVerified: session.user.isVerified,
+        },
+        session.refreshToken
+      );
+
+      if (session.user.profile) {
+        updateDraft({
+          fullName: session.user.profile.fullName,
+          displayName: session.user.profile.displayName,
+          gender: session.user.profile.gender,
+          dateOfBirth: session.user.profile.dateOfBirth || '',
+          email: session.user.email || '',
+          mobileNo: session.user.phone || '',
+          highestDegree: session.user.profile.highestDegree || '',
+          occupation: session.user.profile.occupation || '',
+          employedIn: session.user.profile.employedIn || '',
+          annualIncome: session.user.profile.annualIncome || '',
+          workLocation: session.user.profile.workLocation || '',
+          maritalStatus: session.user.profile.maritalStatus || 'Never Married',
+          height: session.user.profile.height || '',
+          religion: session.user.profile.religion || '',
+          motherTongue: session.user.profile.motherTongue || '',
+          diet: session.user.profile.diet || 'Vegetarian',
+          currentCity: session.user.profile.currentCity || '',
+          bio: session.user.profile.bio || '',
+          interests: session.user.profile.interests || [],
+          profileImageUri: session.user.profile.avatarUrl || null,
+        });
+      }
+
       await setOnboarded(true);
       if (onLoginSuccess) {
         onLoginSuccess();
       } else {
         router.replace('/(tabs)' as never);
       }
+    } catch (error) {
+      const msg =
+        (error as { message?: string })?.message || 'Unable to sign in. Please try again.';
+      Alert.alert('Sign In Failed', msg);
     } finally {
       setIsLoading(false);
     }

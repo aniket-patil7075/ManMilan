@@ -3,6 +3,8 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
+import { useAuthStore } from '@/store/useAuthStore';
+import { authApi } from '@/services/api/manmilanApi';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { CustomTextInput } from '@/components/inputs/CustomTextInput';
 import { CustomCheckbox } from '@/components/inputs/CustomCheckbox';
@@ -22,6 +24,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const updateDraft = useOnboardingDraftStore(state => state.updateDraft);
+  const setAuth = useAuthStore(state => state.setAuth);
 
   const [fullName, setFullName] = useState('');
   const [identifier, setIdentifier] = useState('');
@@ -77,11 +80,38 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
     setIsLoading(true);
     try {
+      const session = await authApi.register({
+        fullName: trimmedName,
+        identifier: trimmedId,
+        password,
+      });
+
+      await setAuth(
+        session.accessToken,
+        {
+          id: session.user.id,
+          email: session.user.email ?? undefined,
+          phone: session.user.phone ?? undefined,
+          name: trimmedName,
+          role: session.user.role,
+          isVerified: session.user.isVerified,
+        },
+        session.refreshToken
+      );
+
+      if (session.devOtp) {
+        Alert.alert('Verification Code (Dev)', `Use OTP code: ${session.devOtp}`);
+      }
+
       if (onSignUpSuccess) {
         onSignUpSuccess();
       } else {
         router.push('/(auth)/verify-otp');
       }
+    } catch (error) {
+      const msg =
+        (error as { message?: string })?.message || 'Unable to create account. Please try again.';
+      Alert.alert('Registration Failed', msg);
     } finally {
       setIsLoading(false);
     }

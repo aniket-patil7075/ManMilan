@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
+import { authApi } from '@/services/api/manmilanApi';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { OtpInput } from '@/components/inputs/OtpInput';
 import { CustomButton } from '@/components/buttons/CustomButton';
@@ -29,7 +30,7 @@ export const OtpVerificationScreen: React.FC<OtpVerificationScreenProps> = ({
 
   const resolvedContact = email || draft.email || draft.mobileNo || 'ashxxxxx@email.com';
 
-  const [otp, setOtp] = useState('5312');
+  const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [isVerifying, setIsVerifying] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_COOLDOWN_SECONDS);
@@ -61,23 +62,42 @@ export const OtpVerificationScreen: React.FC<OtpVerificationScreenProps> = ({
     setError(undefined);
     setIsVerifying(true);
     try {
+      await authApi.verifyOtp({
+        identifier: resolvedContact,
+        code: otp,
+      });
+
       if (onVerifySuccess) {
         onVerifySuccess();
       } else {
         router.push('/(onboarding)/profile-creation');
       }
+    } catch (err) {
+      const msg = (err as { message?: string })?.message || 'Invalid or expired verification code.';
+      setError(msg);
     } finally {
       setIsVerifying(false);
     }
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (secondsLeft > 0) return;
     setSecondsLeft(RESEND_COOLDOWN_SECONDS);
     if (onResendPress) {
       onResendPress();
     } else {
-      Alert.alert('Code Resent', `A new verification code has been sent to ${resolvedContact}`);
+      try {
+        const res = await authApi.resendOtp({ identifier: resolvedContact });
+        Alert.alert(
+          'Code Resent',
+          res.devOtp
+            ? `New OTP sent to ${resolvedContact} (Dev OTP: ${res.devOtp})`
+            : `A new verification code has been sent to ${resolvedContact}`
+        );
+      } catch (err) {
+        const msg = (err as { message?: string })?.message || 'Unable to resend verification code.';
+        Alert.alert('Resend Failed', msg);
+      }
     }
   };
 

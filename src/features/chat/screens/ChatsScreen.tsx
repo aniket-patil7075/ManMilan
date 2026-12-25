@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
 import { SearchBar } from '@/features/home/components/SearchBar';
 import { USER_PROFILE_PHOTOS } from '@/constants';
+import { useAuthStore } from '@/store/useAuthStore';
+import { chatsApi } from '@/services/api/manmilanApi';
 import { ChatsHeader } from '../components/ChatsHeader';
 import { ConversationItem } from '../components/ConversationItem';
 import { Conversation } from '../types';
@@ -59,9 +61,64 @@ const INITIAL_CONVERSATIONS: Conversation[] = [
 
 export const ChatsScreen: React.FC = () => {
   const router = useRouter();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
+  const currentUserId = useAuthStore(state => state.user?.id);
   const [searchQuery, setSearchQuery] = useState('');
   const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS);
   const [refreshing, setRefreshing] = useState(false);
+
+  const fetchConversations = useCallback(async (): Promise<Conversation[] | null> => {
+    if (!isAuthenticated) return null;
+    try {
+      const list = await chatsApi.getConversations();
+      if (list.length === 0) return null;
+      return list.map((conv, idx) => {
+        const partnerName = conv.partner.profile?.displayName || 'Match';
+        const last = conv.lastMessage;
+        const isUnread = Boolean(
+          last && !last.isRead && currentUserId && last.senderId !== currentUserId
+        );
+        return {
+          id: conv.id,
+          partnerUserId: conv.partner.id,
+          name: partnerName,
+          avatarSource: {
+            uri:
+              conv.partner.profile?.avatarUrl ||
+              USER_PROFILE_PHOTOS[idx % USER_PROFILE_PHOTOS.length],
+          },
+          lastMessage: last?.content || 'Say hello to your new match!',
+          timestamp: new Date(conv.lastMessageAt).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          unreadCount: isUnread ? 1 : undefined,
+        };
+      });
+    } catch {
+      // Keep local list if offline
+      return null;
+    }
+  }, [isAuthenticated, currentUserId]);
+
+  const loadConversations = useCallback(async () => {
+    const next = await fetchConversations();
+    if (next) {
+      setConversations(next);
+    }
+  }, [fetchConversations]);
+
+  useEffect(() => {
+    let active = true;
+    fetchConversations().then(next => {
+      if (active && next) {
+        setConversations(next);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchConversations]);
 
   const filteredConversations = useMemo(() => {
     if (!searchQuery.trim()) {
@@ -76,9 +133,8 @@ export const ChatsScreen: React.FC = () => {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
+    await loadConversations();
+    setRefreshing(false);
   };
 
   const handleConversationPress = (conversation: Conversation) => {
@@ -86,6 +142,9 @@ export const ChatsScreen: React.FC = () => {
     setConversations(prev =>
       prev.map(c => (c.id === conversation.id ? { ...c, unreadCount: undefined } : c))
     );
+    if (isAuthenticated) {
+      chatsApi.markRead(conversation.id).catch(() => {});
+    }
     router.push(`/chat/${conversation.id}` as never);
   };
 

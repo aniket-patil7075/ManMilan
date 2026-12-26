@@ -7,3 +7,4 @@ export * from './components/StoryAvatarList';
 export * from './components/QuickFilterChips';
 export * from './components/HeroSpotlightCard';
 export * from './components/DailyPromptCard';
+export * from './components/SingleFeedCard';

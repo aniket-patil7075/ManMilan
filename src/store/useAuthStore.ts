@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { authApi } from '@/services/api/manmilanApi';
 import { tokenService } from '@/services/api/tokenService';
 import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
+import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 
 export interface UserProfile {
   id: string;
@@ -42,6 +43,7 @@ export const useAuthStore = create<AuthState>(set => ({
 
   logout: async () => {
     await authApi.logout();
+    await useSubscriptionStore.getState().resetPlan();
     set({
       isAuthenticated: false,
       user: null,

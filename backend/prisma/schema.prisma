@@ -40,6 +40,26 @@ enum ReportStatus {
   DISMISSED
 }
 
+enum PlanTier {
+  FREE
+  PREMIUM
+  VIP
+}
+
+enum BillingCycle {
+  MONTHLY
+  THREE_MONTHS
+  SIX_MONTHS
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  SCHEDULED
+  EXPIRED
+  CANCELLED
+}
+
 model User {
   id              String    @id @default(cuid())
   email           String?   @unique
@@ -66,8 +86,9 @@ model User {
   conversationsTwo   Conversation[]  @relation("ParticipantTwo")
   sentMessages       Message[]
   notifications      Notification[]
-  reportsSubmitted   Report[]        @relation("ReportsSubmitted")
-  reportsReceived    Report[]        @relation("ReportsReceived")
+  reportsSubmitted   Report[]           @relation("ReportsSubmitted")
+  reportsReceived    Report[]           @relation("ReportsReceived")
+  subscriptions      UserSubscription[]
 
   @@index([role])
   @@index([isVerified])
@@ -271,4 +292,24 @@ model Report {
   reportedUser User @relation("ReportsReceived", fields: [reportedUserId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
+}
+
+model UserSubscription {
+  id            String             @id @default(cuid())
+  userId        String
+  planTier      PlanTier
+  billingCycle  BillingCycle       @default(MONTHLY)
+  status        SubscriptionStatus @default(ACTIVE)
+  amountPaid    Int                @default(0)
+  paymentMethod String?
+  startsAt      DateTime           @default(now())
+  expiresAt     DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, startsAt])
+  @@index([userId, expiresAt])
 }

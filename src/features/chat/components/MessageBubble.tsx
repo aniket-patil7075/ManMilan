@@ -1,20 +1,23 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/theme';
 import { ChatMessage } from '../types';
 
 export interface MessageBubbleProps {
   message: ChatMessage;
+  onLongPress?: () => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onLongPress }) => {
   const { colors, isDark } = useTheme();
   const { text, time, isSender, replyTo } = message;
 
   return (
     <View style={[styles.container, isSender ? styles.senderContainer : styles.receiverContainer]}>
-      <View
-        style={[
+      <Pressable
+        onLongPress={onLongPress}
+        delayLongPress={250}
+        style={({ pressed }) => [
           styles.bubble,
           isSender
             ? styles.senderBubble
@@ -26,6 +29,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
                   borderWidth: isDark ? 1 : 0,
                 },
               ],
+          pressed && onLongPress ? { opacity: 0.85 } : undefined,
         ]}
       >
         {/* Reply / Quoted Message */}
@@ -67,7 +71,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
             {time}
           </Text>
         </View>
-      </View>
+      </Pressable>
     </View>
   );
 };

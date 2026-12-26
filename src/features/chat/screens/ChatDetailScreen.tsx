@@ -4,17 +4,22 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Linking,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useBlockStore } from '@/store/useBlockStore';
+import { useMuteStore } from '@/store/useMuteStore';
+import { useChatActionsStore } from '@/store/useChatActionsStore';
 import { chatsApi } from '@/services/api/manmilanApi';
 import { ChatDetailHeader } from '../components/ChatDetailHeader';
 import { MessageBubble } from '../components/MessageBubble';
@@ -74,6 +79,7 @@ const INITIAL_MESSAGES: ChatMessage[] = [
 
 export const ChatDetailScreen: React.FC = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { colors, isDark } = useTheme();
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
@@ -81,13 +87,27 @@ export const ChatDetailScreen: React.FC = () => {
   const blockedUsers = useBlockStore(state => state.blockedUsers);
   const blockUser = useBlockStore(state => state.blockUser);
   const unblockUser = useBlockStore(state => state.unblockUser);
+  const mutedUsers = useMuteStore(state => state.mutedUsers);
+  const muteUser = useMuteStore(state => state.muteUser);
+  const unmuteUser = useMuteStore(state => state.unmuteUser);
+  const clearedConversationIds = useChatActionsStore(state => state.clearedConversationIds);
+  const deletedMessageIds = useChatActionsStore(state => state.deletedMessageIds);
+  const markChatCleared = useChatActionsStore(state => state.markChatCleared);
+  const unmarkChatCleared = useChatActionsStore(state => state.unmarkChatCleared);
+  const markChatDeleted = useChatActionsStore(state => state.markChatDeleted);
+  const markMessageDeleted = useChatActionsStore(state => state.markMessageDeleted);
   const [partner, setPartner] = useState<ChatPartner>(INITIAL_PARTNER);
   const [remoteBlocked, setRemoteBlocked] = useState<{
     isBlocked: boolean;
     isBlockedByMe: boolean;
   }>({ isBlocked: false, isBlockedByMe: false });
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    id && clearedConversationIds.includes(id)
+      ? []
+      : INITIAL_MESSAGES.filter(m => !deletedMessageIds.includes(m.id))
+  );
   const [inputText, setInputText] = useState('');
+  const [menuVisible, setMenuVisible] = useState(false);
   const flatListRef = useRef<FlatList>(null);
 
   const localBlockEntry = useMemo(() => {
@@ -135,6 +155,8 @@ export const ChatDetailScreen: React.FC = () => {
               isSender: currentUserId ? m.senderId === currentUserId : false,
             }))
           );
+        } else if (currentConv) {
+          setMessages([]);
         }
 
         chatsApi.markRead(id).catch(() => {});
@@ -158,6 +180,9 @@ export const ChatDetailScreen: React.FC = () => {
 
     setMessages(prev => [...prev, optimisticMessage]);
     setInputText('');
+    if (id) {
+      unmarkChatCleared(id);
+    }
 
     setTimeout(() => {
       flatListRef.current?.scrollToEnd({ animated: true });
@@ -224,53 +249,121 @@ export const ChatDetailScreen: React.FC = () => {
     ]);
   };
 
-  const handleMorePress = () => {
-    Alert.alert(partner.name, 'Conversation options', [
-      {
-        text: 'View Profile',
-        onPress: () => router.push(`/profile/${partner.id}` as never),
-      },
-      isBlockedByMe
-        ? {
-            text: 'Unblock User',
-            onPress: handleUnblockFromChat,
-          }
-        : {
-            text: 'Block User',
-            style: 'destructive',
-            onPress: () => {
-              Alert.alert(
-                `Block ${partner.name}?`,
-                'They will no longer be able to send you messages.',
-                [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Block User',
-                    style: 'destructive',
-                    onPress: async () => {
-                      const avatarStr =
-                        typeof partner.avatarSource === 'object' &&
-                        partner.avatarSource !== null &&
-                        'uri' in partner.avatarSource
-                          ? String(partner.avatarSource.uri)
-                          : undefined;
-                      await blockUser({
-                        userId: isAuthenticated ? partner.id : id || partner.id,
-                        profileId: partner.id,
-                        name: partner.name,
-                        avatarUri: avatarStr,
-                        reason: 'Blocked from chat',
-                        isAuthenticated,
-                      });
-                      setRemoteBlocked({ isBlocked: true, isBlockedByMe: true });
-                    },
-                  },
-                ]
-              );
-            },
-          },
+  const handleDeleteSingleMessage = (message: ChatMessage) => {
+    Alert.alert('Delete Message?', 'Remove this message from the chat?', [
       { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setMessages(prev => prev.filter(m => m.id !== message.id));
+          markMessageDeleted(message.id);
+          if (isAuthenticated && id) {
+            await chatsApi.deleteMessage(id, message.id).catch(() => {});
+          }
+        },
+      },
     ]);
+  };
+
+  const handleClearChat = () => {
+    setMenuVisible(false);
+    Alert.alert('Clear Chat?', `Clear all messages with ${partner.name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear Chat',
+        style: 'destructive',
+        onPress: async () => {
+          setMessages([]);
+          if (id) {
+            markChatCleared(id);
+            if (isAuthenticated) {
+              await chatsApi.clearChat(id).catch(() => {});
+            }
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteConversation = () => {
+    setMenuVisible(false);
+    Alert.alert('Delete Chat?', `Permanently delete this conversation with ${partner.name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete Chat',
+        style: 'destructive',
+        onPress: async () => {
+          if (id) {
+            markChatDeleted(id);
+            if (isAuthenticated) {
+              await chatsApi.deleteConversation(id).catch(() => {});
+            }
+          }
+          router.replace('/(tabs)/chats' as never);
+        },
+      },
+    ]);
+  };
+
+  const muteTargetId = isAuthenticated ? partner.id : id || partner.id;
+  const isPartnerMuted = mutedUsers.some(m => m.userId === muteTargetId);
+
+  const handleToggleMute = async () => {
+    setMenuVisible(false);
+    if (isPartnerMuted) {
+      await unmuteUser(muteTargetId);
+      Alert.alert('Unmuted', `Notifications resumed for ${partner.name}.`);
+    } else {
+      const avatarStr =
+        typeof partner.avatarSource === 'object' &&
+        partner.avatarSource !== null &&
+        'uri' in partner.avatarSource
+          ? String(partner.avatarSource.uri)
+          : undefined;
+      await muteUser({
+        userId: muteTargetId,
+        name: partner.name,
+        avatarUri: avatarStr,
+      });
+      Alert.alert('Muted', `${partner.name} added to Muted Users.`);
+    }
+  };
+
+  const handleToggleBlock = () => {
+    setMenuVisible(false);
+    if (isBlockedByMe) {
+      handleUnblockFromChat();
+      return;
+    }
+    Alert.alert(`Block ${partner.name}?`, 'They will no longer be able to send you messages.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Block User',
+        style: 'destructive',
+        onPress: async () => {
+          const avatarStr =
+            typeof partner.avatarSource === 'object' &&
+            partner.avatarSource !== null &&
+            'uri' in partner.avatarSource
+              ? String(partner.avatarSource.uri)
+              : undefined;
+          await blockUser({
+            userId: isAuthenticated ? partner.id : id || partner.id,
+            profileId: partner.id,
+            name: partner.name,
+            avatarUri: avatarStr,
+            reason: 'Blocked from chat',
+            isAuthenticated,
+          });
+          setRemoteBlocked({ isBlocked: true, isBlockedByMe: true });
+        },
+      },
+    ]);
+  };
+
+  const handleMorePress = () => {
+    setMenuVisible(true);
   };
 
   return (
@@ -297,7 +390,16 @@ export const ChatDetailScreen: React.FC = () => {
           ref={flatListRef}
           data={messages}
           keyExtractor={item => item.id}
-          renderItem={({ item }) => <MessageBubble message={item} />}
+          renderItem={({ item }) => (
+            <MessageBubble message={item} onLongPress={() => handleDeleteSingleMessage(item)} />
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyChatWrap}>
+              <Text style={[styles.emptyChatText, { color: colors.textMuted }]}>
+                No messages yet. Long press any message to delete it individually.
+              </Text>
+            </View>
+          }
           ListHeaderComponent={
             <View style={styles.dateSeparator}>
               <View
@@ -359,6 +461,69 @@ export const ChatDetailScreen: React.FC = () => {
           />
         ) : null}
       </KeyboardAvoidingView>
+
+      {/* Conversation Options Sheet */}
+      <Modal
+        transparent
+        visible={menuVisible}
+        animationType="fade"
+        onRequestClose={() => setMenuVisible(false)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setMenuVisible(false)}>
+          <Pressable
+            onPress={() => {}}
+            style={[
+              styles.sheetCard,
+              {
+                backgroundColor: isDark ? '#1C1B22' : '#FFFFFF',
+                paddingBottom: Math.max(insets.bottom, 16) + 8,
+              },
+            ]}
+          >
+            <View style={styles.sheetHandle} />
+            <Text style={[styles.sheetTitle, { color: colors.text }]}>{partner.name}</Text>
+
+            <Pressable
+              onPress={() => {
+                setMenuVisible(false);
+                router.push(`/profile/${partner.id}` as never);
+              }}
+              style={styles.sheetOption}
+            >
+              <Ionicons name="person-outline" size={20} color={colors.text} />
+              <Text style={[styles.sheetOptionText, { color: colors.text }]}>View Profile</Text>
+            </Pressable>
+
+            <Pressable onPress={() => void handleToggleMute()} style={styles.sheetOption}>
+              <Ionicons
+                name={isPartnerMuted ? 'volume-high-outline' : 'volume-mute-outline'}
+                size={20}
+                color={colors.text}
+              />
+              <Text style={[styles.sheetOptionText, { color: colors.text }]}>
+                {isPartnerMuted ? 'Unmute Notifications' : 'Mute Notifications'}
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={handleClearChat} style={styles.sheetOption}>
+              <Ionicons name="backspace-outline" size={20} color="#F59E0B" />
+              <Text style={[styles.sheetOptionText, { color: colors.text }]}>Clear Chat</Text>
+            </Pressable>
+
+            <Pressable onPress={handleDeleteConversation} style={styles.sheetOption}>
+              <Ionicons name="trash-outline" size={20} color="#EF4444" />
+              <Text style={[styles.sheetOptionText, { color: '#EF4444' }]}>Delete Chat</Text>
+            </Pressable>
+
+            <Pressable onPress={handleToggleBlock} style={styles.sheetOption}>
+              <Ionicons name="ban-outline" size={20} color="#EF4444" />
+              <Text style={[styles.sheetOptionText, { color: '#EF4444' }]}>
+                {isBlockedByMe ? 'Unblock User' : 'Block User'}
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -411,5 +576,50 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#FD4C82',
+  },
+  emptyChatWrap: {
+    paddingHorizontal: 28,
+    paddingVertical: 32,
+    alignItems: 'center',
+  },
+  emptyChatText: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheetCard: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#9CA3AF',
+    alignSelf: 'center',
+    marginBottom: 14,
+    opacity: 0.45,
+  },
+  sheetTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  sheetOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+  },
+  sheetOptionText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

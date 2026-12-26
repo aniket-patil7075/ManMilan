@@ -7,12 +7,14 @@ import { Conversation } from '../types';
 export interface ConversationItemProps {
   conversation: Conversation;
   onPress?: () => void;
+  onLongPress?: () => void;
   showDivider?: boolean;
 }
 
 export const ConversationItem: React.FC<ConversationItemProps> = ({
   conversation,
   onPress,
+  onLongPress,
   showDivider = true,
 }) => {
   const { colors, isDark } = useTheme();
@@ -23,6 +25,8 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
     <View>
       <Pressable
         onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={260}
         accessibilityRole="button"
         accessibilityLabel={`Chat with ${name}, last message: ${lastMessage}`}
         style={({ pressed }) => [styles.container, { opacity: pressed ? 0.75 : 1 }]}

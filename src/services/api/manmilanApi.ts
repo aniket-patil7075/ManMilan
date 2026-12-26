@@ -185,6 +185,33 @@ export interface BackendSafetyReport {
   };
 }
 
+export type BackendPlanTier = 'free' | 'premium' | 'vip';
+export type BackendBillingCycle = 'monthly' | 'three_months' | 'six_months' | 'yearly';
+export type BackendSubscriptionStatus = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'CANCELLED';
+
+export interface BackendSubscriptionRecord {
+  id: string;
+  planId: BackendPlanTier;
+  billingCycle: BackendBillingCycle;
+  status: BackendSubscriptionStatus;
+  amountPaid: number;
+  paymentMethod: string | null;
+  startsAt: string;
+  expiresAt: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+}
+
+export interface BackendPlanSummary {
+  planId: BackendPlanTier;
+  billingCycle: BackendBillingCycle;
+  activatedAt: string | null;
+  expiresAt: string | null;
+  activeSubscription: BackendSubscriptionRecord | null;
+  scheduledSubscriptions: BackendSubscriptionRecord[];
+  history: BackendSubscriptionRecord[];
+}
+
 export interface DiscoverParams {
   search?: string;
   minAge?: number;
@@ -400,6 +427,20 @@ export const chatsApi = {
   async markRead(conversationId: string) {
     return http.patch<ApiEnvelope<unknown>>(`/chats/conversations/${conversationId}/read`);
   },
+
+  async clearChat(conversationId: string) {
+    return http.delete<ApiEnvelope<unknown>>(`/chats/conversations/${conversationId}/messages`);
+  },
+
+  async deleteMessage(conversationId: string, messageId: string) {
+    return http.delete<ApiEnvelope<unknown>>(
+      `/chats/conversations/${conversationId}/messages/${messageId}`
+    );
+  },
+
+  async deleteConversation(conversationId: string) {
+    return http.delete<ApiEnvelope<unknown>>(`/chats/conversations/${conversationId}`);
+  },
 };
 
 export const notificationsApi = {
@@ -445,5 +486,47 @@ export const reportsApi = {
 
   async unblockUser(targetUserId: string) {
     return http.delete<ApiEnvelope<unknown>>(`/reports/block/${targetUserId}`);
+  },
+};
+
+export const plansApi = {
+  async getCurrentPlan() {
+    const res = await http.get<ApiEnvelope<BackendPlanSummary>>('/plans/current');
+    return res.data;
+  },
+
+  async activatePlan(payload: {
+    planId: BackendPlanTier;
+    billingCycle: BackendBillingCycle;
+    paymentMethod?: string;
+  }) {
+    const res = await http.post<
+      ApiEnvelope<BackendPlanSummary> & { mode: string; message: string }
+    >('/plans/activate', payload);
+    return {
+      mode: res.mode,
+      message: res.message,
+      summary: res.data,
+    };
+  },
+
+  async expireCurrentPlan() {
+    const res = await http.post<ApiEnvelope<BackendPlanSummary> & { message: string }>(
+      '/plans/expire'
+    );
+    return {
+      message: res.message,
+      summary: res.data,
+    };
+  },
+
+  async cancelScheduledPlan(subscriptionId: string) {
+    const res = await http.delete<ApiEnvelope<BackendPlanSummary> & { message: string }>(
+      `/plans/scheduled/${subscriptionId}`
+    );
+    return {
+      message: res.message,
+      summary: res.data,
+    };
   },
 };

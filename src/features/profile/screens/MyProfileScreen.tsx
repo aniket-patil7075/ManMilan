@@ -819,18 +819,34 @@ export const MyProfileScreen: React.FC = () => {
           router.replace('/(tabs)');
         }}
         onMyProfilePress={() => setIsDrawerOpen(false)}
+        onUpgradePress={() => {
+          setIsDrawerOpen(false);
+          router.push('/plans' as never);
+        }}
+        onDarkModePress={handleToggleDarkMode}
         onBlockedUsersPress={() => {
           setIsDrawerOpen(false);
           router.push('/blocked-users' as never);
         }}
-        onDarkModePress={handleToggleDarkMode}
+        onMutedUsersPress={() => {
+          setIsDrawerOpen(false);
+          router.push('/muted-users' as never);
+        }}
         onAlertsPress={() => {
           setIsDrawerOpen(false);
           router.push('/notifications' as never);
         }}
         onPrivacyPress={() => {
           setIsDrawerOpen(false);
-          router.push('/settings' as never);
+          router.push('/privacy-security' as never);
+        }}
+        onSafetyCenterPress={() => {
+          setIsDrawerOpen(false);
+          router.push('/safety-center' as never);
+        }}
+        onHelpPress={() => {
+          setIsDrawerOpen(false);
+          router.push('/help-support' as never);
         }}
         onSettingsPress={() => {
           setIsDrawerOpen(false);

@@ -9,6 +9,7 @@ import { useTheme } from '@/theme';
 import { asyncStorage } from '@/services/storage/asyncStorage';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ThemePreference, useAppStore } from '@/store/useAppStore';
+import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
 
@@ -45,6 +46,7 @@ export const SettingsScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { user, logout } = useAuthStore();
   const { themePreference, setThemePreference } = useAppStore();
+  const activePlanId = useSubscriptionStore(state => state.planId);
   const { draft, resetDraft } = useOnboardingDraftStore();
 
   const [prefs, setPrefs] = useState<SettingsPreferences>(DEFAULT_PREFERENCES);
@@ -187,6 +189,19 @@ export const SettingsScreen: React.FC = () => {
         </View>
         <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
       </Pressable>
+
+      {/* Membership & Purchase Plans */}
+      <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>MEMBERSHIP PLAN</Text>
+      <View style={[styles.card, { backgroundColor: cardBackground, borderColor: cardBorder }]}>
+        <ActionRow
+          icon="diamond-outline"
+          title="Free, Premium & VIP Plans"
+          trailingText={activePlanId.toUpperCase()}
+          onPress={() => router.push('/plans' as never)}
+          colors={colors}
+          isLast
+        />
+      </View>
 
       {/* Appearance */}
       <Text style={[styles.groupLabel, { color: colors.textSecondary }]}>APPEARANCE</Text>

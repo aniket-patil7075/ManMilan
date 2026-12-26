@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, StyleSheet, View } from 'react-native';
+import { ActionSheetIOS, Alert, FlatList, Platform, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
 import { SearchBar } from '@/features/home/components/SearchBar';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useChatActionsStore } from '@/store/useChatActionsStore';
 import { chatsApi } from '@/services/api/manmilanApi';
 import { ChatsHeader } from '../components/ChatsHeader';
 import { ConversationItem } from '../components/ConversationItem';
@@ -63,6 +64,10 @@ export const ChatsScreen: React.FC = () => {
   const router = useRouter();
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const currentUserId = useAuthStore(state => state.user?.id);
+  const deletedConversationIds = useChatActionsStore(state => state.deletedConversationIds);
+  const clearedConversationIds = useChatActionsStore(state => state.clearedConversationIds);
+  const markChatDeleted = useChatActionsStore(state => state.markChatDeleted);
+  const markChatCleared = useChatActionsStore(state => state.markChatCleared);
   const [searchQuery, setSearchQuery] = useState('');
   const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS);
   const [refreshing, setRefreshing] = useState(false);
@@ -121,15 +126,23 @@ export const ChatsScreen: React.FC = () => {
   }, [fetchConversations]);
 
   const filteredConversations = useMemo(() => {
+    const visible = conversations
+      .filter(item => !deletedConversationIds.includes(item.id))
+      .map(item =>
+        clearedConversationIds.includes(item.id)
+          ? { ...item, lastMessage: 'No messages yet', unreadCount: undefined }
+          : item
+      );
+
     if (!searchQuery.trim()) {
-      return conversations;
+      return visible;
     }
     const query = searchQuery.toLowerCase().trim();
-    return conversations.filter(
+    return visible.filter(
       item =>
         item.name.toLowerCase().includes(query) || item.lastMessage.toLowerCase().includes(query)
     );
-  }, [conversations, searchQuery]);
+  }, [conversations, searchQuery, deletedConversationIds, clearedConversationIds]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -146,6 +159,73 @@ export const ChatsScreen: React.FC = () => {
       chatsApi.markRead(conversation.id).catch(() => {});
     }
     router.push(`/chat/${conversation.id}` as never);
+  };
+
+  const handleClearChat = (conversation: Conversation) => {
+    Alert.alert('Clear Chat?', `Clear all messages with ${conversation.name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear Chat',
+        style: 'destructive',
+        onPress: async () => {
+          markChatCleared(conversation.id);
+          setConversations(prev =>
+            prev.map(c =>
+              c.id === conversation.id
+                ? { ...c, lastMessage: 'No messages yet', unreadCount: undefined }
+                : c
+            )
+          );
+          if (isAuthenticated) {
+            await chatsApi.clearChat(conversation.id).catch(() => {});
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteChat = (conversation: Conversation) => {
+    Alert.alert('Delete Chat?', `Permanently delete your conversation with ${conversation.name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          markChatDeleted(conversation.id);
+          setConversations(prev => prev.filter(c => c.id !== conversation.id));
+          if (isAuthenticated) {
+            await chatsApi.deleteConversation(conversation.id).catch(() => {});
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleConversationLongPress = (conversation: Conversation) => {
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ['Cancel', 'Open Chat', 'Clear Chat', 'Delete Chat'],
+          cancelButtonIndex: 0,
+          destructiveButtonIndex: 3,
+        },
+        idx => {
+          if (idx === 1) handleConversationPress(conversation);
+          else if (idx === 2) handleClearChat(conversation);
+          else if (idx === 3) handleDeleteChat(conversation);
+        }
+      );
+    } else {
+      Alert.alert(conversation.name, 'Chat options', [
+        { text: 'Clear Chat', onPress: () => handleClearChat(conversation) },
+        {
+          text: 'Delete Chat',
+          style: 'destructive',
+          onPress: () => handleDeleteChat(conversation),
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+    }
   };
 
   const handleCompose = () => {
@@ -174,6 +254,7 @@ export const ChatsScreen: React.FC = () => {
           <ConversationItem
             conversation={item}
             onPress={() => handleConversationPress(item)}
+            onLongPress={() => handleConversationLongPress(item)}
             showDivider={index < filteredConversations.length - 1}
           />
         )}

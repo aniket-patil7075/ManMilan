@@ -18,7 +18,7 @@ export interface HomeHeaderProps {
 
 export const HomeHeader: React.FC<HomeHeaderProps> = ({
   userName = 'Ashish',
-  subtitle = 'Find your ideal partner today',
+  subtitle,
   avatarUri,
   avatarSource,
   onAvatarPress,
@@ -43,8 +43,14 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
           <View style={[styles.onlineDot, { borderColor: colors.surface }]} />
         </View>
         <View style={styles.textContainer}>
-          <Text style={[styles.greeting, { color: colors.text }]}>Hello, {userName} 👋</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+          <Text style={[styles.greeting, { color: colors.text }]} numberOfLines={1}>
+            Hi, {userName}
+          </Text>
+          {subtitle ? (
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
 
@@ -100,7 +106,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
   userSection: {
     flexDirection: 'row',
@@ -111,32 +117,32 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
   },
   onlineDot: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: '#10B981',
     borderWidth: 2,
   },
   textContainer: {
-    marginLeft: 12,
+    marginLeft: 10,
     flex: 1,
   },
   greeting: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
   subtitle: {
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 1,
     fontWeight: '400',
   },
   actionsContainer: {
@@ -145,9 +151,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

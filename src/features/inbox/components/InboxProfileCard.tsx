@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { InboxProfile } from '../types';
 
@@ -13,7 +13,29 @@ export interface InboxProfileCardProps {
   onPress?: () => void;
   onAccept?: () => void;
   onDecline?: () => void;
+  onWithdraw?: () => void;
 }
+
+const STATUS_BADGE = {
+  accepted: {
+    label: 'Connected',
+    bgLight: 'rgba(16, 185, 129, 0.12)',
+    bgDark: 'rgba(16, 185, 129, 0.18)',
+    text: '#10B981',
+  },
+  received: {
+    label: 'New Request',
+    bgLight: 'rgba(253, 76, 130, 0.12)',
+    bgDark: 'rgba(253, 76, 130, 0.2)',
+    text: '#FD4C82',
+  },
+  sent: {
+    label: 'Awaiting',
+    bgLight: 'rgba(245, 158, 11, 0.14)',
+    bgDark: 'rgba(245, 158, 11, 0.2)',
+    text: '#F59E0B',
+  },
+};
 
 export const InboxProfileCard: React.FC<InboxProfileCardProps> = ({
   profile,
@@ -23,10 +45,23 @@ export const InboxProfileCard: React.FC<InboxProfileCardProps> = ({
   onPress,
   onAccept,
   onDecline,
+  onWithdraw,
 }) => {
-  const { colors } = useTheme();
-  const { name, profession, age, height, income, location, languages, imageSource, status } =
-    profile;
+  const { colors, isDark } = useTheme();
+  const {
+    name,
+    profession,
+    age,
+    height,
+    income,
+    location,
+    languages,
+    imageSource,
+    status,
+    isVerified,
+  } = profile;
+
+  const badge = STATUS_BADGE[status];
 
   return (
     <Pressable
@@ -34,249 +69,365 @@ export const InboxProfileCard: React.FC<InboxProfileCardProps> = ({
       accessibilityRole="button"
       accessibilityLabel={`Profile of ${name}`}
       style={({ pressed }) => [
-        styles.container,
-        { backgroundColor: colors.background, opacity: pressed ? 0.95 : 1 },
+        styles.card,
+        {
+          backgroundColor: isDark ? '#1A1921' : '#FFFFFF',
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#EFEFEF',
+          opacity: pressed ? 0.96 : 1,
+        },
       ]}
     >
-      {/* Profile Photo */}
-      <Image source={imageSource} style={styles.image} contentFit="cover" transition={200} />
+      {/* Top Info Section */}
+      <View style={styles.topRow}>
+        <Image
+          source={imageSource}
+          style={[styles.image, { backgroundColor: isDark ? '#252430' : '#F3F4F6' }]}
+          contentFit="cover"
+          transition={200}
+        />
 
-      {/* Profile Information & Actions */}
-      <View style={styles.detailsContainer}>
-        {/* Name and Menu Row */}
-        <View style={styles.nameRow}>
-          <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-            {name}
-          </Text>
-          <Pressable
-            onPress={onMorePress}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="More options"
-            style={styles.moreButton}
-          >
-            <Ionicons name="ellipsis-vertical" size={18} color="#9CA3AF" />
-          </Pressable>
-        </View>
+        <View style={styles.detailsContainer}>
+          {/* Name + Status + Menu */}
+          <View style={styles.headerRow}>
+            <View style={styles.nameGroup}>
+              <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                {name}, {age}
+              </Text>
+              {isVerified ? (
+                <MaterialCommunityIcons name="check-decagram" size={16} color="#3B82F6" />
+              ) : null}
+            </View>
 
-        {/* Profession */}
-        <Text style={[styles.profession, { color: colors.textSecondary }]} numberOfLines={1}>
-          {profession}
-        </Text>
-
-        {/* 2x2 Metadata Grid */}
-        <View style={styles.metadataGrid}>
-          <View style={styles.metadataRow}>
-            <Text style={[styles.metaText, styles.leftCol]} numberOfLines={1}>
-              {age} Yrs, {height}
-            </Text>
-            <Text style={[styles.metaText, styles.rightCol]} numberOfLines={1}>
-              {income}
-            </Text>
-          </View>
-          <View style={styles.metadataRow}>
-            <Text style={[styles.metaText, styles.leftCol]} numberOfLines={1}>
-              {location}
-            </Text>
-            <Text style={[styles.metaText, styles.rightCol]} numberOfLines={1}>
-              {languages}
-            </Text>
-          </View>
-        </View>
-
-        {/* Actions Row */}
-        <View style={styles.actionsRow}>
-          {status === 'accepted' ? (
-            <>
-              {/* Send Message Button */}
-              <Pressable
-                onPress={onSendMessage}
-                accessibilityRole="button"
-                accessibilityLabel={`Send message to ${name}`}
-                style={({ pressed }) => [styles.sendMessageButton, { opacity: pressed ? 0.85 : 1 }]}
-              >
-                <Ionicons name="chatbubble" size={15} color="#FFFFFF" />
-                <Text style={styles.sendMessageText}>Send Message</Text>
-              </Pressable>
-
-              {/* Call Button */}
-              <Pressable
-                onPress={onCallPress}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`Call ${name}`}
-                style={({ pressed }) => [
-                  styles.callButton,
-                  { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 },
+            <View style={styles.headerRight}>
+              <View
+                style={[
+                  styles.statusChip,
+                  { backgroundColor: isDark ? badge.bgDark : badge.bgLight },
                 ]}
               >
-                <Ionicons name="call-outline" size={18} color="#FD4C82" />
-              </Pressable>
-            </>
-          ) : status === 'received' ? (
-            <>
-              <Pressable
-                onPress={onAccept}
-                accessibilityRole="button"
-                accessibilityLabel={`Accept request from ${name}`}
-                style={({ pressed }) => [styles.acceptButton, { opacity: pressed ? 0.85 : 1 }]}
-              >
-                <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-                <Text style={styles.actionBtnText}>Accept</Text>
-              </Pressable>
+                <Text style={[styles.statusChipText, { color: badge.text }]}>{badge.label}</Text>
+              </View>
 
               <Pressable
-                onPress={onDecline}
+                onPress={onMorePress}
+                hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={`Decline request from ${name}`}
-                style={({ pressed }) => [styles.declineButton, { opacity: pressed ? 0.85 : 1 }]}
+                accessibilityLabel="More options"
+                style={styles.moreButton}
               >
-                <Ionicons name="close" size={16} color="#6B7280" />
-                <Text style={styles.declineBtnText}>Decline</Text>
+                <Ionicons name="ellipsis-vertical" size={17} color={colors.textMuted} />
               </Pressable>
-            </>
-          ) : (
+            </View>
+          </View>
+
+          {/* Profession */}
+          <Text style={[styles.profession, { color: colors.textSecondary }]} numberOfLines={1}>
+            {profession}
+          </Text>
+
+          {/* Clean Metadata Lines */}
+          <View style={styles.metaStack}>
+            <View style={styles.metaPairRow}>
+              <View style={styles.metaItem}>
+                <Ionicons name="resize-outline" size={13} color={colors.textMuted} />
+                <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {height}
+                </Text>
+              </View>
+
+              <View style={styles.metaItem}>
+                <Ionicons name="location-outline" size={13} color={colors.textMuted} />
+                <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {location}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.metaPairRow}>
+              <View style={styles.metaItem}>
+                <Ionicons name="briefcase-outline" size={13} color={colors.textMuted} />
+                <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {income}
+                </Text>
+              </View>
+
+              <View style={styles.metaItem}>
+                <Ionicons name="chatbubble-outline" size={13} color={colors.textMuted} />
+                <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {languages}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* Bottom Action Bar */}
+      <View
+        style={[
+          styles.divider,
+          { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#F3F4F6' },
+        ]}
+      />
+
+      <View style={styles.actionsRow}>
+        {status === 'accepted' ? (
+          <>
+            <Pressable
+              onPress={onSendMessage}
+              accessibilityRole="button"
+              accessibilityLabel={`Send message to ${name}`}
+              style={({ pressed }) => [styles.primaryButton, { opacity: pressed ? 0.85 : 1 }]}
+            >
+              <Ionicons name="chatbubble-ellipses" size={15} color="#FFFFFF" />
+              <Text style={styles.primaryBtnText}>Send Message</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={onCallPress}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Call ${name}`}
+              style={({ pressed }) => [
+                styles.callButton,
+                {
+                  backgroundColor: isDark ? 'rgba(253, 76, 130, 0.14)' : 'rgba(253, 76, 130, 0.08)',
+                  borderColor: 'rgba(253, 76, 130, 0.45)',
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="call-outline" size={16} color="#FD4C82" />
+              <Text style={styles.callBtnText}>Call</Text>
+            </Pressable>
+          </>
+        ) : status === 'received' ? (
+          <>
+            <Pressable
+              onPress={onDecline}
+              accessibilityRole="button"
+              accessibilityLabel={`Decline request from ${name}`}
+              style={({ pressed }) => [
+                styles.declineButton,
+                {
+                  backgroundColor: isDark ? '#252430' : '#F3F4F6',
+                  opacity: pressed ? 0.82 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="close" size={16} color={colors.textSecondary} />
+              <Text style={[styles.declineBtnText, { color: colors.textSecondary }]}>Decline</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={onAccept}
+              accessibilityRole="button"
+              accessibilityLabel={`Accept request from ${name}`}
+              style={({ pressed }) => [styles.primaryButton, { opacity: pressed ? 0.85 : 1 }]}
+            >
+              <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+              <Text style={styles.primaryBtnText}>Accept</Text>
+            </Pressable>
+          </>
+        ) : (
+          <View style={styles.sentRow}>
             <View style={styles.sentStatusBadge}>
-              <Ionicons name="checkmark-done" size={15} color="#FD4C82" />
+              <Ionicons name="checkmark-done" size={16} color="#FD4C82" />
               <Text style={styles.sentStatusText}>Interest Sent</Text>
             </View>
-          )}
-        </View>
+
+            {onWithdraw ? (
+              <Pressable
+                onPress={onWithdraw}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`Withdraw interest sent to ${name}`}
+                style={({ pressed }) => [
+                  styles.withdrawButton,
+                  {
+                    backgroundColor: isDark ? '#252430' : '#F9FAFB',
+                    borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E5E7EB',
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.withdrawBtnText, { color: colors.textSecondary }]}>
+                  Withdraw
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
       </View>
     </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  card: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  topRow: {
     flexDirection: 'row',
-    marginBottom: 20,
+    gap: 13,
   },
   image: {
-    width: 112,
-    height: 132,
-    borderRadius: 16,
-    backgroundColor: '#F3F4F6',
+    width: 92,
+    height: 112,
+    borderRadius: 15,
   },
   detailsContainer: {
     flex: 1,
-    marginLeft: 14,
     justifyContent: 'space-between',
-    paddingVertical: 2,
+    paddingVertical: 1,
   },
-  nameRow: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
+  },
+  nameGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
   },
   name: {
-    fontSize: 17,
+    fontSize: 16.5,
     fontWeight: '700',
     letterSpacing: -0.2,
-    flex: 1,
+    flexShrink: 1,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  statusChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  statusChipText: {
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   moreButton: {
     padding: 2,
   },
   profession: {
     fontSize: 13,
+    fontWeight: '500',
     marginTop: 2,
-    marginBottom: 6,
-    fontWeight: '400',
   },
-  metadataGrid: {
-    marginVertical: 2,
+  metaStack: {
+    marginTop: 8,
+    gap: 5,
   },
-  metadataRow: {
+  metaPairRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 3,
+    alignItems: 'center',
+    gap: 10,
+  },
+  metaItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   metaText: {
     fontSize: 12,
-    color: '#6B7280',
     fontWeight: '400',
+    flexShrink: 1,
   },
-  leftCol: {
-    flex: 1.1,
-  },
-  rightCol: {
-    flex: 1,
-    textAlign: 'left',
+  divider: {
+    height: 1,
+    marginVertical: 12,
   },
   actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
+    gap: 10,
   },
-  sendMessageButton: {
+  primaryButton: {
     flex: 1,
-    height: 36,
+    height: 40,
     backgroundColor: '#FD4C82',
-    borderRadius: 8,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    gap: 6,
+    paddingHorizontal: 14,
   },
-  sendMessageText: {
-    fontSize: 13,
-    fontWeight: '600',
+  primaryBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
     color: '#FFFFFF',
-    marginLeft: 6,
   },
   callButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#FD4C82',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 10,
-  },
-  acceptButton: {
-    flex: 1,
-    height: 36,
-    backgroundColor: '#FD4C82',
-    borderRadius: 8,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    gap: 6,
+    paddingHorizontal: 16,
   },
-  actionBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    marginLeft: 6,
+  callBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FD4C82',
   },
   declineButton: {
     flex: 1,
-    height: 36,
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
+    height: 40,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
-    marginLeft: 10,
+    gap: 6,
+    paddingHorizontal: 14,
   },
   declineBtnText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
-    color: '#4B5563',
-    marginLeft: 6,
+  },
+  sentRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   sentStatusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
+    gap: 6,
+    paddingVertical: 4,
   },
   sentStatusText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
     color: '#FD4C82',
-    marginLeft: 6,
+  },
+  withdrawButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  withdrawBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 });

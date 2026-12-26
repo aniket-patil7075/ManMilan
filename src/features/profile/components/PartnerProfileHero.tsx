@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image, ImageSource } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,6 @@ export interface PartnerProfileHeroProps {
   imageSource?: ImageSource | number | string;
   photos?: (ImageSource | number | string)[];
   onBackPress: () => void;
-  onSendMessagePress?: () => void;
   isLiked?: boolean;
   onLikePress?: () => void;
   onSharePress?: () => void;
@@ -23,7 +22,6 @@ export const PartnerProfileHero: React.FC<PartnerProfileHeroProps> = ({
   imageSource,
   photos,
   onBackPress,
-  onSendMessagePress,
   isLiked = false,
   onLikePress,
   onSharePress,
@@ -173,17 +171,6 @@ export const PartnerProfileHero: React.FC<PartnerProfileHeroProps> = ({
           );
         })}
       </View>
-
-      {/* Overlapping "Send message" Pill Button */}
-      <Pressable
-        onPress={onSendMessagePress}
-        accessibilityRole="button"
-        accessibilityLabel="Send message"
-        style={({ pressed }) => [styles.sendMessageButton, { opacity: pressed ? 0.9 : 1 }]}
-      >
-        <Ionicons name="chatbubble-ellipses" size={17} color="#FFFFFF" style={styles.sendIcon} />
-        <Text style={styles.sendMessageText}>Send message</Text>
-      </Pressable>
     </View>
   );
 };
@@ -241,7 +228,7 @@ const styles = StyleSheet.create({
   },
   dashesContainer: {
     position: 'absolute',
-    bottom: 24,
+    bottom: 28,
     left: 24,
     flexDirection: 'row',
     alignItems: 'center',
@@ -260,32 +247,5 @@ const styles = StyleSheet.create({
   },
   futureDash: {
     backgroundColor: 'rgba(255, 255, 255, 0.65)',
-  },
-  sendMessageButton: {
-    position: 'absolute',
-    bottom: -22,
-    right: 20,
-    backgroundColor: '#FD4C82',
-    paddingHorizontal: 22,
-    paddingVertical: 12,
-    borderRadius: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 20,
-    shadowColor: '#FD4C82',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  sendIcon: {
-    marginRight: 6,
-  },
-  sendMessageText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: -0.2,
   },
 });

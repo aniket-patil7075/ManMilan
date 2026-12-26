@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, FlatList, Linking, Platform, StyleSheet } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -10,7 +10,7 @@ import { matchesAllCriteria } from '@/features/matches/utils/filterProfiles';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useBlockStore } from '@/store/useBlockStore';
-import { BackendInterest, matchesApi, profilesApi } from '@/services/api/manmilanApi';
+import { BackendInterest, chatsApi, matchesApi, profilesApi } from '@/services/api/manmilanApi';
 import { InboxHeader } from '../components/InboxHeader';
 import { InboxTabs } from '../components/InboxTabs';
 import { InboxProfileCard } from '../components/InboxProfileCard';
@@ -28,6 +28,7 @@ const INITIAL_INBOX_PROFILES: InboxProfile[] = [
     languages: 'Hindi, English',
     imageSource: { uri: USER_PROFILE_PHOTOS[5] },
     status: 'accepted',
+    isVerified: true,
     phoneNumber: '+919876543210',
   },
   {
@@ -41,6 +42,7 @@ const INITIAL_INBOX_PROFILES: InboxProfile[] = [
     languages: 'Hindi, English',
     imageSource: { uri: USER_PROFILE_PHOTOS[6] },
     status: 'accepted',
+    isVerified: false,
     phoneNumber: '+919876543211',
   },
   {
@@ -54,6 +56,7 @@ const INITIAL_INBOX_PROFILES: InboxProfile[] = [
     languages: 'Hindi, English',
     imageSource: { uri: USER_PROFILE_PHOTOS[7] },
     status: 'accepted',
+    isVerified: true,
     phoneNumber: '+919876543212',
   },
   {
@@ -67,6 +70,7 @@ const INITIAL_INBOX_PROFILES: InboxProfile[] = [
     languages: 'Hindi, English',
     imageSource: { uri: USER_PROFILE_PHOTOS[0] },
     status: 'accepted',
+    isVerified: true,
     phoneNumber: '+919876543213',
   },
   {
@@ -80,9 +84,10 @@ const INITIAL_INBOX_PROFILES: InboxProfile[] = [
     languages: 'Hindi, English',
     imageSource: require('@/assets/images/match-aditi-juneja.jpg'),
     status: 'sent',
+    isVerified: true,
   },
   {
-    id: '6',
+    id: '9',
     name: 'Isha Gupta',
     profession: 'Software Engineer',
     age: 25,
@@ -92,11 +97,13 @@ const INITIAL_INBOX_PROFILES: InboxProfile[] = [
     languages: 'Hindi, English',
     imageSource: require('@/assets/images/match-isha-gupta.jpg'),
     status: 'received',
+    isVerified: true,
   },
 ];
 
 export const InboxScreen: React.FC = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const blockedUsers = useBlockStore(state => state.blockedUsers);
   const blockUser = useBlockStore(state => state.blockUser);
@@ -197,7 +204,6 @@ export const InboxScreen: React.FC = () => {
 
       return mapped.length > 0 ? mapped : null;
     } catch {
-      // Keep local data when offline
       return null;
     }
   }, [isAuthenticated]);
@@ -221,18 +227,30 @@ export const InboxScreen: React.FC = () => {
     };
   }, [fetchInbox]);
 
-  const tabProfiles = useMemo(() => {
+  const visibleProfiles = useMemo(() => {
     const blockedSet = new Set(
       blockedUsers.flatMap(b => [b.userId, b.profileId].filter(Boolean) as string[])
     );
     return profiles.filter(
       item =>
-        item.status === activeTab &&
         !blockedSet.has(item.id) &&
         (!item.userId || !blockedSet.has(item.userId)) &&
         matchesAllCriteria(item, filters)
     );
-  }, [profiles, activeTab, filters, blockedUsers]);
+  }, [profiles, filters, blockedUsers]);
+
+  const tabCounts = useMemo<Partial<Record<InboxTabType, number>>>(
+    () => ({
+      accepted: visibleProfiles.filter(item => item.status === 'accepted').length,
+      sent: visibleProfiles.filter(item => item.status === 'sent').length,
+      received: visibleProfiles.filter(item => item.status === 'received').length,
+    }),
+    [visibleProfiles]
+  );
+
+  const tabProfiles = useMemo(() => {
+    return visibleProfiles.filter(item => item.status === activeTab);
+  }, [visibleProfiles, activeTab]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -240,14 +258,20 @@ export const InboxScreen: React.FC = () => {
     setRefreshing(false);
   };
 
-  const handleSendMessage = (name: string) => {
-    Alert.alert('Send Message', `Open chat with ${name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Go to Chat',
-        onPress: () => router.push('/chat/1' as never),
-      },
-    ]);
+  const handleSendMessage = async (item: InboxProfile) => {
+    if (isAuthenticated && item.userId) {
+      try {
+        const conversations = await chatsApi.getConversations();
+        const existing = conversations.find(c => c.partner.id === item.userId);
+        if (existing) {
+          router.push(`/chat/${existing.id}` as never);
+          return;
+        }
+      } catch {
+        // Fallback below when offline
+      }
+    }
+    router.push(`/chat/${item.id}` as never);
   };
 
   const handleCall = (name: string, phone?: string) => {
@@ -346,39 +370,73 @@ export const InboxScreen: React.FC = () => {
     }
   };
 
+  const handleWithdrawRequest = (item: InboxProfile) => {
+    Alert.alert('Withdraw Interest?', `Cancel your sent interest request to ${item.name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Withdraw',
+        style: 'destructive',
+        onPress: async () => {
+          setProfiles(prev => prev.filter(p => p.id !== item.id));
+          if (isAuthenticated && item.interestId) {
+            await matchesApi.respondInterest(item.interestId, 'WITHDRAWN').catch(() => {});
+          }
+        },
+      },
+    ]);
+  };
+
+  const hasActiveFilter =
+    Boolean(filters.location?.trim()) ||
+    Boolean(filters.maritalStatus && filters.maritalStatus !== 'Any') ||
+    Boolean(filters.height && filters.height !== 'Any') ||
+    Boolean(filters.education && filters.education !== 'Any') ||
+    Boolean(filters.profession && filters.profession !== 'Any') ||
+    Boolean(filters.diet && filters.diet !== 'Any') ||
+    Boolean(filters.verifiedOnly);
+
+  const summaryText = `${tabCounts.accepted ?? 0} connected  •  ${tabCounts.received ?? 0} pending`;
+
   return (
     <ScreenWrapper
       scrollable={false}
       style={styles.container}
       contentContainerStyle={styles.container}
     >
-      <StatusBar style="dark" />
-
       {/* Screen Header */}
-      <InboxHeader title="Inbox" onFilterPress={() => setIsFilterOpen(true)} />
+      <InboxHeader
+        title="Inbox"
+        subtitle={summaryText}
+        hasActiveFilter={hasActiveFilter}
+        onFilterPress={() => setIsFilterOpen(true)}
+      />
 
       {/* 3 Tabs Segment (Accepted, Sent, Received) */}
-      <InboxTabs activeTab={activeTab} onSelectTab={setActiveTab} />
+      <InboxTabs activeTab={activeTab} onSelectTab={setActiveTab} counts={tabCounts} />
 
       {/* Profiles List */}
       <FlatList
         data={tabProfiles}
-        keyExtractor={item => item.id}
+        keyExtractor={item => `${item.status}-${item.interestId || item.id}`}
         renderItem={({ item }) => (
           <InboxProfileCard
             profile={item}
-            onSendMessage={() => handleSendMessage(item.name)}
+            onSendMessage={() => void handleSendMessage(item)}
             onCallPress={() => handleCall(item.name, item.phoneNumber)}
             onMorePress={() => handleMorePress(item)}
             onAccept={() => handleAcceptRequest(item)}
             onDecline={() => handleDeclineRequest(item)}
+            onWithdraw={() => handleWithdrawRequest(item)}
             onPress={() => router.push(`/profile/${item.id}` as never)}
           />
         )}
         showsVerticalScrollIndicator={false}
         refreshing={refreshing}
         onRefresh={handleRefresh}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: Math.max(insets.bottom, 12) + 84 },
+        ]}
         ListEmptyComponent={
           <EmptyState
             title={`No ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Requests`}
@@ -415,10 +473,10 @@ export const InboxScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: 18,
+    paddingTop: 6,
   },
   listContent: {
-    paddingBottom: 96,
+    paddingTop: 4,
   },
 });

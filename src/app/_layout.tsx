@@ -6,6 +6,8 @@ import { QueryProvider } from '@/services/api/queryClient';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useBlockStore } from '@/store/useBlockStore';
+import { useMuteStore } from '@/store/useMuteStore';
+import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
 
 // Prevent splash screen from auto-hiding until initial hydration is complete
@@ -17,6 +19,9 @@ export default function RootLayout() {
   const hydrateAuth = useAuthStore(state => state.hydrateAuth);
   const hydrateAppSettings = useAppStore(state => state.hydrateAppSettings);
   const hydrateBlockedUsers = useBlockStore(state => state.hydrateBlockedUsers);
+  const hydrateMutedUsers = useMuteStore(state => state.hydrateMutedUsers);
+  const hydratePlan = useSubscriptionStore(state => state.hydratePlan);
+  const syncPlanFromBackend = useSubscriptionStore(state => state.syncFromBackend);
   const syncBlockedFromBackend = useBlockStore(state => state.syncFromBackend);
   const hydrateDraft = useOnboardingDraftStore(state => state.hydrateDraft);
   const isHydrated = useAuthStore(state => state.isHydrated);
@@ -29,6 +34,8 @@ export default function RootLayout() {
           hydrateAuth(),
           hydrateAppSettings(),
           hydrateBlockedUsers(),
+          hydrateMutedUsers(),
+          hydratePlan(),
           hydrateDraft(),
         ]);
       } catch (error) {
@@ -41,13 +48,21 @@ export default function RootLayout() {
     }
 
     initializeApp();
-  }, [hydrateAuth, hydrateAppSettings, hydrateBlockedUsers, hydrateDraft]);
+  }, [
+    hydrateAuth,
+    hydrateAppSettings,
+    hydrateBlockedUsers,
+    hydrateMutedUsers,
+    hydratePlan,
+    hydrateDraft,
+  ]);
 
   useEffect(() => {
     if (isAuthenticated) {
       syncBlockedFromBackend().catch(() => {});
+      syncPlanFromBackend().catch(() => {});
     }
-  }, [isAuthenticated, syncBlockedFromBackend]);
+  }, [isAuthenticated, syncBlockedFromBackend, syncPlanFromBackend]);
 
   if (!isHydrated) {
     return null;
@@ -68,6 +83,11 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="blocked-users" />
+          <Stack.Screen name="muted-users" />
+          <Stack.Screen name="privacy-security" />
+          <Stack.Screen name="safety-center" />
+          <Stack.Screen name="help-support" />
+          <Stack.Screen name="plans" />
           <Stack.Screen name="shortlisted" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="profile" />

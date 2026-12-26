@@ -193,4 +193,89 @@ router.patch(
   }
 );
 
+router.delete(
+  '/conversations/:id/messages',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const conversationId = String(req.params.id);
+    const userId = req.auth!.userId;
+
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+    });
+
+    if (
+      !conversation ||
+      (conversation.participantOneId !== userId && conversation.participantTwoId !== userId)
+    ) {
+      throw new ApiError(404, 'Conversation not found');
+    }
+
+    await prisma.message.deleteMany({
+      where: { conversationId },
+    });
+
+    res.json({ success: true, message: 'Chat history cleared' });
+  }
+);
+
+router.delete(
+  '/conversations/:id/messages/:messageId',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const conversationId = String(req.params.id);
+    const messageId = String(req.params.messageId);
+    const userId = req.auth!.userId;
+
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+    });
+
+    if (
+      !conversation ||
+      (conversation.participantOneId !== userId && conversation.participantTwoId !== userId)
+    ) {
+      throw new ApiError(404, 'Conversation not found');
+    }
+
+    const message = await prisma.message.findFirst({
+      where: { id: messageId, conversationId },
+    });
+
+    if (!message) {
+      throw new ApiError(404, 'Message not found');
+    }
+
+    await prisma.message.delete({ where: { id: message.id } });
+
+    res.json({ success: true, message: 'Message deleted' });
+  }
+);
+
+router.delete(
+  '/conversations/:id',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const conversationId = String(req.params.id);
+    const userId = req.auth!.userId;
+
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+    });
+
+    if (
+      !conversation ||
+      (conversation.participantOneId !== userId && conversation.participantTwoId !== userId)
+    ) {
+      throw new ApiError(404, 'Conversation not found');
+    }
+
+    await prisma.conversation.delete({
+      where: { id: conversationId },
+    });
+
+    res.json({ success: true, message: 'Conversation deleted' });
+  }
+);
+
 export default router;

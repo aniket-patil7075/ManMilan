@@ -9,6 +9,7 @@ import authRoutes from './routes/auth.routes';
 import chatsRoutes from './routes/chats.routes';
 import matchesRoutes from './routes/matches.routes';
 import notificationsRoutes from './routes/notifications.routes';
+import plansRoutes from './routes/plans.routes';
 import profilesRoutes from './routes/profiles.routes';
 import reportsRoutes from './routes/reports.routes';
 
@@ -41,6 +42,7 @@ export function createApp() {
   app.use('/api/v1/matches', matchesRoutes);
   app.use('/api/v1/chats', chatsRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
+  app.use('/api/v1/plans', plansRoutes);
   app.use('/api/v1/reports', reportsRoutes);
   app.use('/api/v1/admin', adminRoutes);
 

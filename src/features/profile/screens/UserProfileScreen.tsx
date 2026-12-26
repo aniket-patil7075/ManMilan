@@ -637,12 +637,11 @@ export const UserProfileScreen: React.FC = () => {
           { paddingBottom: Math.max(insets.bottom, 24) + 60 },
         ]}
       >
-        {/* 1. Top Hero Photo & Story Dashes & "Send message" Overlapping Button */}
+        {/* 1. Top Hero Photo & Story Dashes */}
         <PartnerProfileHero
           imageSource={profile.image}
           photos={profile.photos}
           onBackPress={handleBack}
-          onSendMessagePress={handleSendMessage}
           isLiked={isLiked}
           onLikePress={handleToggleLike}
           onSharePress={handleShare}
@@ -865,7 +864,7 @@ const styles = StyleSheet.create({
   },
   contentSheet: {
     paddingHorizontal: 22,
-    paddingTop: 30,
+    paddingTop: 24,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     marginTop: -16,

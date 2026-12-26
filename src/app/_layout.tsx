@@ -20,6 +20,7 @@ export default function RootLayout() {
   const hydrateAppSettings = useAppStore(state => state.hydrateAppSettings);
   const hydrateBlockedUsers = useBlockStore(state => state.hydrateBlockedUsers);
   const hydrateMutedUsers = useMuteStore(state => state.hydrateMutedUsers);
+  const syncMutedFromBackend = useMuteStore(state => state.syncFromBackend);
   const hydratePlan = useSubscriptionStore(state => state.hydratePlan);
   const syncPlanFromBackend = useSubscriptionStore(state => state.syncFromBackend);
   const syncBlockedFromBackend = useBlockStore(state => state.syncFromBackend);
@@ -60,9 +61,10 @@ export default function RootLayout() {
   useEffect(() => {
     if (isAuthenticated) {
       syncBlockedFromBackend().catch(() => {});
+      syncMutedFromBackend().catch(() => {});
       syncPlanFromBackend().catch(() => {});
     }
-  }, [isAuthenticated, syncBlockedFromBackend, syncPlanFromBackend]);
+  }, [isAuthenticated, syncBlockedFromBackend, syncMutedFromBackend, syncPlanFromBackend]);
 
   if (!isHydrated) {
     return null;

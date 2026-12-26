@@ -312,7 +312,7 @@ export const ChatDetailScreen: React.FC = () => {
   const handleToggleMute = async () => {
     setMenuVisible(false);
     if (isPartnerMuted) {
-      await unmuteUser(muteTargetId);
+      await unmuteUser(muteTargetId, isAuthenticated);
       Alert.alert('Unmuted', `Notifications resumed for ${partner.name}.`);
     } else {
       const avatarStr =
@@ -325,6 +325,7 @@ export const ChatDetailScreen: React.FC = () => {
         userId: muteTargetId,
         name: partner.name,
         avatarUri: avatarStr,
+        isAuthenticated,
       });
       Alert.alert('Muted', `${partner.name} added to Muted Users.`);
     }

@@ -212,6 +212,22 @@ export interface BackendPlanSummary {
   history: BackendSubscriptionRecord[];
 }
 
+export interface BackendMutedUser {
+  id: string;
+  mutedUserId: string;
+  createdAt: string;
+  mutedUser?: {
+    id: string;
+    profile: {
+      id: string;
+      displayName: string;
+      fullName: string;
+      currentCity: string | null;
+      avatarUrl: string | null;
+    } | null;
+  };
+}
+
 export interface DiscoverParams {
   search?: string;
   minAge?: number;
@@ -528,5 +544,21 @@ export const plansApi = {
       message: res.message,
       summary: res.data,
     };
+  },
+};
+
+export const mutesApi = {
+  async getMutedUsers() {
+    const res = await http.get<ApiEnvelope<BackendMutedUser[]>>('/mutes');
+    return res.data;
+  },
+
+  async muteUser(targetUserId: string) {
+    const res = await http.post<ApiEnvelope<BackendMutedUser>>(`/mutes/${targetUserId}`);
+    return res.data;
+  },
+
+  async unmuteUser(targetUserId: string) {
+    return http.delete<ApiEnvelope<unknown>>(`/mutes/${targetUserId}`);
   },
 };

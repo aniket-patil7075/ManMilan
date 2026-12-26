@@ -1,16 +1,32 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/theme';
+import { useAuthStore } from '@/store/useAuthStore';
 import { MutedUserEntry, useMuteStore } from '@/store/useMuteStore';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 
 export const MutedUsersScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const { mutedUsers, unmuteUser } = useMuteStore();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
+  const { mutedUsers, unmuteUser, syncFromBackend } = useMuteStore();
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      syncFromBackend().catch(() => {});
+    }
+  }, [isAuthenticated, syncFromBackend]);
+
+  const handleRefresh = async () => {
+    if (!isAuthenticated) return;
+    setRefreshing(true);
+    await syncFromBackend();
+    setRefreshing(false);
+  };
 
   const handleUnmute = (entry: MutedUserEntry) => {
     Alert.alert('Unmute Notifications', `Resume notifications from ${entry.name}?`, [
@@ -18,7 +34,7 @@ export const MutedUsersScreen: React.FC = () => {
       {
         text: 'Unmute',
         onPress: () => {
-          void unmuteUser(entry.userId);
+          void unmuteUser(entry.userId, isAuthenticated);
         },
       },
     ]);
@@ -39,6 +55,8 @@ export const MutedUsersScreen: React.FC = () => {
   return (
     <ScreenWrapper
       scrollable
+      refreshing={refreshing}
+      onRefresh={isAuthenticated ? handleRefresh : undefined}
       contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
     >
       <View style={styles.header}>

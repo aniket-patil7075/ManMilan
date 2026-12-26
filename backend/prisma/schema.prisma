@@ -89,6 +89,8 @@ model User {
   reportsSubmitted   Report[]           @relation("ReportsSubmitted")
   reportsReceived    Report[]           @relation("ReportsReceived")
   subscriptions      UserSubscription[]
+  mutedUsers         MutedUser[]        @relation("MuteOwner")
+  mutedBy            MutedUser[]        @relation("MuteTarget")
 
   @@index([role])
   @@index([isVerified])
@@ -312,4 +314,17 @@ model UserSubscription {
 
   @@index([userId, status, startsAt])
   @@index([userId, expiresAt])
+}
+
+model MutedUser {
+  id          String   @id @default(cuid())
+  userId      String
+  mutedUserId String
+  createdAt   DateTime @default(now())
+
+  user      User @relation("MuteOwner", fields: [userId], references: [id], onDelete: Cascade)
+  mutedUser User @relation("MuteTarget", fields: [mutedUserId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mutedUserId])
+  @@index([userId, createdAt])
 }

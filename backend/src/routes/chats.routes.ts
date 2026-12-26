@@ -143,28 +143,44 @@ router.post(
       throw new ApiError(403, 'Messaging is unavailable because a block is active');
     }
 
-    const [message] = await prisma.$transaction([
-      prisma.message.create({
+    const isRecipientMutedSender = await prisma.mutedUser.findUnique({
+      where: {
+        userId_mutedUserId: {
+          userId: recipientId,
+          mutedUserId: userId,
+        },
+      },
+      select: { id: true },
+    });
+
+    const message = await prisma.$transaction(async tx => {
+      const created = await tx.message.create({
         data: {
           conversationId,
           senderId: userId,
           content: content.trim(),
         },
-      }),
-      prisma.conversation.update({
+      });
+
+      await tx.conversation.update({
         where: { id: conversationId },
         data: { lastMessageAt: new Date() },
-      }),
-      prisma.notification.create({
-        data: {
-          userId: recipientId,
-          type: 'MESSAGE',
-          title: 'New Message',
-          body: content.trim().slice(0, 100),
-          data: { conversationId, senderId: userId },
-        },
-      }),
-    ]);
+      });
+
+      if (!isRecipientMutedSender) {
+        await tx.notification.create({
+          data: {
+            userId: recipientId,
+            type: 'MESSAGE',
+            title: 'New Message',
+            body: content.trim().slice(0, 100),
+            data: { conversationId, senderId: userId },
+          },
+        });
+      }
+
+      return created;
+    });
 
     res.status(201).json({ success: true, data: message });
   }

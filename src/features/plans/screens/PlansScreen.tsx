@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +36,30 @@ const TIER_LABEL: Record<PlanTier, string> = {
   premium: 'Premium',
   vip: 'VIP',
 };
+
+const HISTORY_STATUS_CONFIG: Record<
+  'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'CANCELLED',
+  { label: string; color: string; bg: string }
+> = {
+  ACTIVE: { label: 'ACTIVE', color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)' },
+  SCHEDULED: { label: 'SCHEDULED', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.14)' },
+  EXPIRED: { label: 'EXPIRED', color: '#6B7280', bg: 'rgba(107, 114, 128, 0.16)' },
+  CANCELLED: { label: 'CANCELLED', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)' },
+};
+
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object' && 'message' in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim()) {
+      return msg;
+    }
+  }
+  return fallback;
+}
+
+function formatBillingCycleLabel(cycle: string): string {
+  return BILLING_OPTIONS.find(b => b.id === cycle)?.label || cycle.replace('_', ' ');
+}
 
 function formatDisplayDate(iso: string | null | undefined): string {
   if (!iso) return 'N/A';
@@ -63,6 +96,7 @@ export const PlansScreen: React.FC = () => {
         : activePlanId
   );
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('upi');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -81,9 +115,7 @@ export const PlansScreen: React.FC = () => {
   const isSameActivePlan =
     selectedTier === activePlanId && selectedTier !== 'free' && cycle === savedCycle;
 
-  const pastRecords = history
-    .filter(item => item.status === 'EXPIRED' || item.status === 'CANCELLED')
-    .slice(0, 3);
+  const previewHistory = history.slice(0, 4);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -106,7 +138,7 @@ export const PlansScreen: React.FC = () => {
         const res = await selectPlan('free', cycle, { isAuthenticated });
         Alert.alert('Plan Updated', res.message);
       } catch (err) {
-        Alert.alert('Error', err instanceof Error ? err.message : 'Unable to switch plan.');
+        Alert.alert('Error', getApiErrorMessage(err, 'Unable to switch plan.'));
       }
       return;
     }
@@ -127,10 +159,7 @@ export const PlansScreen: React.FC = () => {
         res.message
       );
     } catch (err) {
-      Alert.alert(
-        'Payment Failed',
-        err instanceof Error ? err.message : 'Unable to activate plan.'
-      );
+      Alert.alert('Payment Failed', getApiErrorMessage(err, 'Unable to activate plan.'));
     }
   };
 
@@ -150,7 +179,7 @@ export const PlansScreen: React.FC = () => {
               const res = await expireActivePlan(isAuthenticated);
               Alert.alert('Plan Expired', res.message);
             } catch (err) {
-              Alert.alert('Error', err instanceof Error ? err.message : 'Could not expire plan.');
+              Alert.alert('Error', getApiErrorMessage(err, 'Could not expire plan.'));
             }
           },
         },
@@ -171,7 +200,7 @@ export const PlansScreen: React.FC = () => {
             try {
               await cancelScheduledPlan(subId, isAuthenticated);
             } catch (err) {
-              Alert.alert('Error', err instanceof Error ? err.message : 'Could not cancel plan.');
+              Alert.alert('Error', getApiErrorMessage(err, 'Could not cancel plan.'));
             }
           },
         },
@@ -223,36 +252,56 @@ export const PlansScreen: React.FC = () => {
 
           <Text style={[styles.headerTitle, { color: colors.text }]}>Membership Plans</Text>
 
-          <View
-            style={[
-              styles.activeBadge,
-              {
-                backgroundColor:
-                  activePlanId === 'vip'
-                    ? 'rgba(245, 158, 11, 0.16)'
-                    : activePlanId === 'premium'
-                      ? 'rgba(253, 76, 130, 0.16)'
-                      : isDark
-                        ? '#23222A'
-                        : '#F3F4F6',
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.activeBadgeText,
+          <View style={styles.headerRight}>
+            <Pressable
+              onPress={() => setHistoryOpen(true)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="View plan history"
+              style={({ pressed }) => [
+                styles.historyIconBtn,
                 {
-                  color:
-                    activePlanId === 'vip'
-                      ? '#F59E0B'
-                      : activePlanId === 'premium'
-                        ? '#FD4C82'
-                        : colors.textSecondary,
+                  backgroundColor: isDark ? '#23222A' : '#F3F4F6',
+                  borderColor: cardBorder,
+                  opacity: pressed ? 0.78 : 1,
                 },
               ]}
             >
-              {activePlanId.toUpperCase()}
-            </Text>
+              <Ionicons name="receipt-outline" size={16} color={colors.text} />
+              <Text style={[styles.historyBtnLabel, { color: colors.text }]}>History</Text>
+            </Pressable>
+
+            <View
+              style={[
+                styles.activeBadge,
+                {
+                  backgroundColor:
+                    activePlanId === 'vip'
+                      ? 'rgba(245, 158, 11, 0.16)'
+                      : activePlanId === 'premium'
+                        ? 'rgba(253, 76, 130, 0.16)'
+                        : isDark
+                          ? '#23222A'
+                          : '#F3F4F6',
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.activeBadgeText,
+                  {
+                    color:
+                      activePlanId === 'vip'
+                        ? '#F59E0B'
+                        : activePlanId === 'premium'
+                          ? '#FD4C82'
+                          : colors.textSecondary,
+                  },
+                ]}
+              >
+                {activePlanId.toUpperCase()}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -501,34 +550,72 @@ export const PlansScreen: React.FC = () => {
           })}
         </View>
 
-        {/* Recent Expired / Cancelled History */}
-        {pastRecords.length > 0 ? (
-          <View
-            style={[
-              styles.historyCard,
-              { backgroundColor: cardBackground, borderColor: cardBorder },
-            ]}
-          >
+        {/* Plan History Section */}
+        <View
+          style={[styles.historyCard, { backgroundColor: cardBackground, borderColor: cardBorder }]}
+        >
+          <View style={styles.historyHeaderRow}>
             <Text style={[styles.historyHeader, { color: colors.textSecondary }]}>
-              RECENT PLAN HISTORY
+              PLAN HISTORY ({history.length})
             </Text>
-            {pastRecords.map(item => (
-              <View key={item.id} style={styles.historyRow}>
-                <View>
-                  <Text style={[styles.historyTitle, { color: colors.text }]}>
-                    {TIER_LABEL[item.planId]} ({item.billingCycle.replace('_', ' ')})
-                  </Text>
-                  <Text style={[styles.historyMeta, { color: colors.textMuted }]}>
-                    Ended {formatDisplayDate(item.cancelledAt || item.expiresAt)}
-                  </Text>
-                </View>
-                <View style={styles.expiredBadge}>
-                  <Text style={styles.expiredBadgeText}>{item.status}</Text>
-                </View>
-              </View>
-            ))}
+            {history.length > 0 ? (
+              <Pressable onPress={() => setHistoryOpen(true)} hitSlop={6}>
+                <Text style={styles.viewAllText}>View All</Text>
+              </Pressable>
+            ) : null}
           </View>
-        ) : null}
+
+          {previewHistory.length === 0 ? (
+            <Text style={[styles.historyEmptyText, { color: colors.textMuted }]}>
+              Your active, scheduled, and expired plan purchases will appear here.
+            </Text>
+          ) : (
+            previewHistory.map(item => {
+              const statusStyle =
+                HISTORY_STATUS_CONFIG[item.status] ?? HISTORY_STATUS_CONFIG.EXPIRED;
+              const endDate = item.cancelledAt || item.expiresAt;
+              return (
+                <View key={item.id} style={styles.historyRow}>
+                  <View style={styles.historyLeft}>
+                    <View
+                      style={[
+                        styles.historyTierDot,
+                        {
+                          backgroundColor:
+                            item.planId === 'vip'
+                              ? 'rgba(245, 158, 11, 0.16)'
+                              : 'rgba(253, 76, 130, 0.14)',
+                        },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name={item.planId === 'vip' ? 'crown' : 'star-four-points'}
+                        size={15}
+                        color={item.planId === 'vip' ? '#F59E0B' : '#FD4C82'}
+                      />
+                    </View>
+                    <View style={styles.historyInfoCol}>
+                      <Text style={[styles.historyTitle, { color: colors.text }]} numberOfLines={1}>
+                        {TIER_LABEL[item.planId]} • {formatBillingCycleLabel(item.billingCycle)} • ₹
+                        {item.amountPaid}
+                      </Text>
+                      <Text style={[styles.historyMeta, { color: colors.textMuted }]}>
+                        {formatDisplayDate(item.startsAt)} → {formatDisplayDate(endDate)}
+                        {item.paymentMethod ? ` • ${item.paymentMethod.toUpperCase()}` : ''}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={[styles.expiredBadge, { backgroundColor: statusStyle.bg }]}>
+                    <Text style={[styles.expiredBadgeText, { color: statusStyle.color }]}>
+                      {statusStyle.label}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
       </ScreenWrapper>
 
       {/* Bottom Sticky Purchase Bar */}
@@ -685,6 +772,100 @@ export const PlansScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+
+      {/* Full Plan History Modal */}
+      <Modal
+        transparent
+        visible={historyOpen}
+        animationType="slide"
+        onRequestClose={() => setHistoryOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.historyModalSheet,
+              {
+                backgroundColor: cardBackground,
+                paddingBottom: Math.max(insets.bottom, 20),
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>
+                Membership History ({history.length})
+              </Text>
+              <Pressable onPress={() => setHistoryOpen(false)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.historyModalList}
+            >
+              {history.length === 0 ? (
+                <View style={styles.historyModalEmpty}>
+                  <Ionicons name="receipt-outline" size={32} color={colors.textMuted} />
+                  <Text style={[styles.historyEmptyTitle, { color: colors.text }]}>
+                    No Plan Purchases Yet
+                  </Text>
+                  <Text style={[styles.historyEmptyText, { color: colors.textSecondary }]}>
+                    When you activate Premium or VIP, every active, scheduled, and expired period
+                    will be listed here.
+                  </Text>
+                </View>
+              ) : (
+                history.map(item => {
+                  const statusStyle =
+                    HISTORY_STATUS_CONFIG[item.status] ?? HISTORY_STATUS_CONFIG.EXPIRED;
+                  const endDate = item.cancelledAt || item.expiresAt;
+                  return (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.historyModalRow,
+                        {
+                          backgroundColor: isDark ? '#23222A' : '#F9FAFB',
+                          borderColor: cardBorder,
+                        },
+                      ]}
+                    >
+                      <View style={styles.historyModalTop}>
+                        <View style={styles.historyModalPlanWrap}>
+                          <MaterialCommunityIcons
+                            name={item.planId === 'vip' ? 'crown' : 'star-four-points'}
+                            size={18}
+                            color={item.planId === 'vip' ? '#F59E0B' : '#FD4C82'}
+                          />
+                          <Text style={[styles.historyModalTitle, { color: colors.text }]}>
+                            ManMilan {TIER_LABEL[item.planId]} •{' '}
+                            {formatBillingCycleLabel(item.billingCycle)}
+                          </Text>
+                        </View>
+                        <View style={[styles.expiredBadge, { backgroundColor: statusStyle.bg }]}>
+                          <Text style={[styles.expiredBadgeText, { color: statusStyle.color }]}>
+                            {statusStyle.label}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.historyModalMetaRow}>
+                        <Text style={[styles.historyMeta, { color: colors.textSecondary }]}>
+                          {formatDisplayDate(item.startsAt)} → {formatDisplayDate(endDate)}
+                        </Text>
+                        <Text style={[styles.historyAmountText, { color: colors.text }]}>
+                          ₹{item.amountPaid}
+                          {item.paymentMethod ? ` (${item.paymentMethod.toUpperCase()})` : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -714,6 +895,24 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
+    fontWeight: '700',
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  historyIconBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  historyBtnLabel: {
+    fontSize: 11.5,
     fontWeight: '700',
   },
   activeBadge: {
@@ -960,12 +1159,22 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     padding: 14,
-    gap: 10,
+    gap: 12,
+  },
+  historyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   historyHeader: {
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.7,
+  },
+  viewAllText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FD4C82',
   },
   historyRow: {
     flexDirection: 'row',
@@ -973,17 +1182,31 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
+  historyLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  historyTierDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyInfoCol: {
+    flex: 1,
+  },
   historyTitle: {
     fontSize: 13,
     fontWeight: '600',
-    textTransform: 'capitalize',
   },
   historyMeta: {
     fontSize: 11.5,
-    marginTop: 1,
+    marginTop: 2,
   },
   expiredBadge: {
-    backgroundColor: 'rgba(107, 114, 128, 0.14)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -991,7 +1214,63 @@ const styles = StyleSheet.create({
   expiredBadgeText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#6B7280',
+  },
+  historyModalSheet: {
+    maxHeight: '78%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+  },
+  historyModalList: {
+    gap: 10,
+    paddingBottom: 8,
+  },
+  historyModalEmpty: {
+    alignItems: 'center',
+    paddingVertical: 28,
+    gap: 8,
+  },
+  historyEmptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  historyEmptyText: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  historyModalRow: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 13,
+    gap: 8,
+  },
+  historyModalTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  historyModalPlanWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  historyModalTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  historyModalMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  historyAmountText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   stickyFooter: {
     position: 'absolute',

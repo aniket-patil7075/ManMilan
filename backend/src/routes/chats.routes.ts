@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
 import { ApiError } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
+import { sendPushToUsers } from '../services/push.service';
 
 const router = Router();
 
@@ -143,15 +144,26 @@ router.post(
       throw new ApiError(403, 'Messaging is unavailable because a block is active');
     }
 
-    const isRecipientMutedSender = await prisma.mutedUser.findUnique({
-      where: {
-        userId_mutedUserId: {
-          userId: recipientId,
-          mutedUserId: userId,
+    const [isRecipientMutedSender, senderProfile] = await Promise.all([
+      prisma.mutedUser.findUnique({
+        where: {
+          userId_mutedUserId: {
+            userId: recipientId,
+            mutedUserId: userId,
+          },
         },
-      },
-      select: { id: true },
-    });
+        select: { id: true },
+      }),
+      prisma.profile.findUnique({
+        where: { userId },
+        select: { displayName: true },
+      }),
+    ]);
+
+    const pushTitle = senderProfile?.displayName
+      ? `Message from ${senderProfile.displayName}`
+      : 'New Message';
+    const previewBody = content.trim().slice(0, 100);
 
     const message = await prisma.$transaction(async tx => {
       const created = await tx.message.create({
@@ -172,8 +184,8 @@ router.post(
           data: {
             userId: recipientId,
             type: 'MESSAGE',
-            title: 'New Message',
-            body: content.trim().slice(0, 100),
+            title: pushTitle,
+            body: previewBody,
             data: { conversationId, senderId: userId },
           },
         });
@@ -181,6 +193,15 @@ router.post(
 
       return created;
     });
+
+    if (!isRecipientMutedSender) {
+      void sendPushToUsers({
+        userIds: [recipientId],
+        title: pushTitle,
+        body: previewBody,
+        data: { type: 'MESSAGE', conversationId, senderId: userId },
+      }).catch(() => {});
+    }
 
     res.status(201).json({ success: true, data: message });
   }

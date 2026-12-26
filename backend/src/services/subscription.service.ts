@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../middleware/errorHandler';
+import { sendPushToUsers } from './push.service';
 
 export type ApiPlanTier = 'free' | 'premium' | 'vip';
 export type ApiBillingCycle = 'monthly' | 'three_months' | 'six_months' | 'yearly';
@@ -204,26 +205,31 @@ export async function getCurrentUserPlanSummary(userId: string): Promise<PlanSum
   });
 }
 
+export type ActivatePlanMode =
+  | 'ACTIVATED_IMMEDIATELY'
+  | 'UPGRADED_IMMEDIATELY'
+  | 'SCHEDULED_AFTER_CURRENT'
+  | 'SWITCHED_TO_FREE';
+
+export interface ActivatePlanResult {
+  mode: ActivatePlanMode;
+  message: string;
+  summary: PlanSummary;
+}
+
 export async function activateUserPlan(params: {
   userId: string;
   planId: ApiPlanTier;
   billingCycle: ApiBillingCycle;
   paymentMethod?: string;
-}): Promise<{
-  mode:
-    | 'ACTIVATED_IMMEDIATELY'
-    | 'UPGRADED_IMMEDIATELY'
-    | 'SCHEDULED_AFTER_CURRENT'
-    | 'SWITCHED_TO_FREE';
-  message: string;
-  summary: PlanSummary;
-}> {
+}): Promise<ActivatePlanResult> {
   const now = new Date();
   const targetTier = DB_TIER_FROM_API[params.planId];
   const targetCycle = DB_CYCLE_FROM_API[params.billingCycle];
   const durationMonths = CYCLE_MONTHS[targetCycle];
+  let pushPayload: { title: string; body: string } | null = null;
 
-  return prisma.$transaction(async tx => {
+  const result = await prisma.$transaction<ActivatePlanResult>(async tx => {
     await syncUserSubscriptions(tx, params.userId, now);
 
     if (targetTier === 'FREE') {
@@ -275,14 +281,17 @@ export async function activateUserPlan(params: {
         },
       });
 
+      const pushTitle = `${TIER_LABEL[targetTier]} Plan Activated`;
+      const pushBody = `Your ManMilan ${TIER_LABEL[targetTier]} membership is active until ${expiresAt.toDateString()}.`;
       await tx.notification.create({
         data: {
           userId: params.userId,
           type: 'SYSTEM',
-          title: `${TIER_LABEL[targetTier]} Plan Activated`,
-          body: `Your ManMilan ${TIER_LABEL[targetTier]} membership is active until ${expiresAt.toDateString()}.`,
+          title: pushTitle,
+          body: pushBody,
         },
       });
+      pushPayload = { title: pushTitle, body: pushBody };
 
       const summary = await buildPlanSummary(tx, params.userId);
       return {
@@ -331,14 +340,17 @@ export async function activateUserPlan(params: {
         tailCursor = nextEnd;
       }
 
+      const pushTitle = `${TIER_LABEL[targetTier]} Upgraded Instantly`;
+      const pushBody = `Your previous ${TIER_LABEL[currentActive.planTier]} plan expired and ${TIER_LABEL[targetTier]} is now active until ${vipExpiresAt.toDateString()}.`;
       await tx.notification.create({
         data: {
           userId: params.userId,
           type: 'SYSTEM',
-          title: `${TIER_LABEL[targetTier]} Upgraded Instantly`,
-          body: `Your previous ${TIER_LABEL[currentActive.planTier]} plan expired and ${TIER_LABEL[targetTier]} is now active until ${vipExpiresAt.toDateString()}.`,
+          title: pushTitle,
+          body: pushBody,
         },
       });
+      pushPayload = { title: pushTitle, body: pushBody };
 
       const summary = await buildPlanSummary(tx, params.userId);
       return {
@@ -370,22 +382,37 @@ export async function activateUserPlan(params: {
       },
     });
 
+    const pushTitle = `${TIER_LABEL[targetTier]} Plan Scheduled`;
+    const pushBody = `Your ${TIER_LABEL[targetTier]} plan will start automatically on ${queueStart.toDateString()} after your current ${TIER_LABEL[currentActive.planTier]} plan expires.`;
     await tx.notification.create({
       data: {
         userId: params.userId,
         type: 'SYSTEM',
-        title: `${TIER_LABEL[targetTier]} Plan Scheduled`,
-        body: `Your ${TIER_LABEL[targetTier]} plan will start automatically on ${queueStart.toDateString()} after your current ${TIER_LABEL[currentActive.planTier]} plan expires.`,
+        title: pushTitle,
+        body: pushBody,
       },
     });
+    pushPayload = { title: pushTitle, body: pushBody };
 
     const summary = await buildPlanSummary(tx, params.userId);
     return {
-      mode: 'SCHEDULED_AFTER_CURRENT',
+      mode: 'SCHEDULED_AFTER_CURRENT' as const,
       message: `${TIER_LABEL[targetTier]} is scheduled to start on ${queueStart.toDateString()} right after your ${TIER_LABEL[currentActive.planTier]} plan expires.`,
       summary,
     };
   });
+
+  if (pushPayload) {
+    const resolvedPush: { title: string; body: string } = pushPayload;
+    void sendPushToUsers({
+      userIds: [params.userId],
+      title: resolvedPush.title,
+      body: resolvedPush.body,
+      data: { type: 'SYSTEM', route: '/plans' },
+    }).catch(() => {});
+  }
+
+  return result;
 }
 
 export async function expireCurrentUserPlan(userId: string): Promise<{

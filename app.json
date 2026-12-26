@@ -31,7 +31,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
-        "INTERNET"
+        "INTERNET",
+        "POST_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -43,7 +44,8 @@
       "expo-secure-store",
       "expo-image",
       "expo-splash-screen",
-      "expo-font"
+      "expo-font",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

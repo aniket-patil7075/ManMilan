@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
 import { ApiError } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
+import { createNotificationAndPush } from '../services/push.service';
 
 const router = Router();
 
@@ -110,14 +111,12 @@ router.post(
       },
     });
 
-    await prisma.notification.create({
-      data: {
-        userId: receiverId,
-        type: 'INTEREST_RECEIVED',
-        title: 'New Interest Received',
-        body: `${senderProfile?.displayName || 'Someone'} expressed interest in your profile.`,
-        data: { interestId: interest.id, senderId: req.auth!.userId },
-      },
+    await createNotificationAndPush({
+      userId: receiverId,
+      type: 'INTEREST_RECEIVED',
+      title: 'New Interest Received',
+      body: `${senderProfile?.displayName || 'Someone'} expressed interest in your profile.`,
+      data: { interestId: interest.id, senderId: req.auth!.userId },
     });
 
     res.status(201).json({ success: true, data: interest });
@@ -177,14 +176,12 @@ router.patch(
         select: { displayName: true },
       });
 
-      await prisma.notification.create({
-        data: {
-          userId: interest.senderId,
-          type: 'INTEREST_ACCEPTED',
-          title: 'Interest Accepted!',
-          body: `${receiverProfile?.displayName || 'A member'} accepted your interest. Start chatting now!`,
-          data: { interestId: interest.id, partnerId: interest.receiverId },
-        },
+      await createNotificationAndPush({
+        userId: interest.senderId,
+        type: 'INTEREST_ACCEPTED',
+        title: 'Interest Accepted!',
+        body: `${receiverProfile?.displayName || 'A member'} accepted your interest. Start chatting now!`,
+        data: { interestId: interest.id, partnerId: interest.receiverId },
       });
     }
 

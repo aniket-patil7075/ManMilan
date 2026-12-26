@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '@/services/api/queryClient';
+import { notificationService } from '@/services/notifications';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useBlockStore } from '@/store/useBlockStore';
@@ -16,6 +17,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 });
 
 export default function RootLayout() {
+  const router = useRouter();
   const hydrateAuth = useAuthStore(state => state.hydrateAuth);
   const hydrateAppSettings = useAppStore(state => state.hydrateAppSettings);
   const hydrateBlockedUsers = useBlockStore(state => state.hydrateBlockedUsers);
@@ -63,8 +65,15 @@ export default function RootLayout() {
       syncBlockedFromBackend().catch(() => {});
       syncMutedFromBackend().catch(() => {});
       syncPlanFromBackend().catch(() => {});
+      notificationService.syncDeviceToken().catch(() => {});
     }
   }, [isAuthenticated, syncBlockedFromBackend, syncMutedFromBackend, syncPlanFromBackend]);
+
+  useEffect(() => {
+    return notificationService.subscribeToNotificationTaps(path => {
+      router.push(path as never);
+    });
+  }, [router]);
 
   if (!isHydrated) {
     return null;

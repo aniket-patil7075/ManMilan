@@ -475,6 +475,27 @@ export const notificationsApi = {
   async markAllRead() {
     return http.patch<ApiEnvelope<unknown>>('/notifications/read-all');
   },
+
+  async registerDeviceToken(payload: {
+    fcmToken?: string;
+    expoPushToken?: string;
+    platform?: 'android' | 'ios' | 'web';
+    deviceName?: string;
+  }) {
+    return http.post<ApiEnvelope<unknown>>('/notifications/device-token', payload);
+  },
+
+  async removeDeviceToken(token?: string) {
+    return http.delete<ApiEnvelope<unknown>>('/notifications/device-token', {
+      data: token ? { token } : undefined,
+    });
+  },
+
+  async sendTestPush() {
+    return http.post<ApiEnvelope<{ expoSent: number; fcmSent: number }>>(
+      '/notifications/test-push'
+    );
+  },
 };
 
 export const reportsApi = {

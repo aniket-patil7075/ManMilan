@@ -26,6 +26,9 @@ const envSchema = z.object({
   SUPABASE_URL: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
   SUPABASE_STORAGE_BUCKET: z.string().default('Marathi_Matrimony_2027'),
+  FIREBASE_PROJECT_ID: z.string().optional().default(''),
+  FIREBASE_CLIENT_EMAIL: z.string().optional().default(''),
+  FIREBASE_PRIVATE_KEY: z.string().optional().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -42,5 +45,10 @@ export const env = {
     .filter(Boolean),
   isSupabaseConfigured: Boolean(
     parsed.data.SUPABASE_URL && parsed.data.SUPABASE_SERVICE_ROLE_KEY
+  ),
+  isFcmConfigured: Boolean(
+    parsed.data.FIREBASE_PROJECT_ID &&
+      parsed.data.FIREBASE_CLIENT_EMAIL &&
+      parsed.data.FIREBASE_PRIVATE_KEY
   ),
 };

@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { AuthenticatedRequest, requireAdmin, requireAuth } from '../middleware/auth';
 import { ApiError } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
+import { sendPushToUsers } from '../services/push.service';
 
 const router = Router();
 
@@ -355,6 +356,13 @@ router.post(
           body: body.trim(),
         })),
       });
+
+      void sendPushToUsers({
+        userIds: activeUsers.map(u => u.id),
+        title: title.trim(),
+        body: body.trim(),
+        data: { type: 'SYSTEM' },
+      }).catch(() => {});
     }
 
     res.status(201).json({

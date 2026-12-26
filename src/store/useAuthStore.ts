@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { authApi } from '@/services/api/manmilanApi';
 import { tokenService } from '@/services/api/tokenService';
 import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
+import { notificationService } from '@/services/notifications';
 import { useMuteStore } from '@/store/useMuteStore';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 
@@ -43,6 +44,7 @@ export const useAuthStore = create<AuthState>(set => ({
   },
 
   logout: async () => {
+    await notificationService.unregisterCurrentDevice();
     await authApi.logout();
     await Promise.all([
       useSubscriptionStore.getState().resetPlan(),

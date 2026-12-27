@@ -10,6 +10,7 @@ import { useBlockStore } from '@/store/useBlockStore';
 import { matchesApi } from '@/services/api/manmilanApi';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
+import { ShortlistedSkeleton } from '@/components/loaders/ScreenSkeletons';
 
 interface ShortlistedCardData {
   id: string;
@@ -25,40 +26,14 @@ interface ShortlistedCardData {
   isInterestSent?: boolean;
 }
 
-const DEMO_SHORTLISTED: ShortlistedCardData[] = [
-  {
-    id: '1',
-    userId: 'demo-1',
-    name: 'Shanaya Gupta',
-    age: 26,
-    occupation: 'Product Designer',
-    city: 'Mumbai, IN',
-    religion: 'Hindu',
-    height: '5\'5"',
-    avatarUri: USER_PROFILE_PHOTOS[0],
-    isVerified: true,
-  },
-  {
-    id: '2',
-    userId: 'demo-2',
-    name: 'Aditi Juneja',
-    age: 25,
-    occupation: 'Software Engineer',
-    city: 'New Delhi, IN',
-    religion: 'Hindu',
-    height: '5\'3"',
-    avatarUri: USER_PROFILE_PHOTOS[1],
-    isVerified: true,
-  },
-];
-
 export const ShortlistedScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const blockedUsers = useBlockStore(state => state.blockedUsers);
 
-  const [items, setItems] = useState<ShortlistedCardData[]>(DEMO_SHORTLISTED);
+  const [items, setItems] = useState<ShortlistedCardData[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(isAuthenticated);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchShortlist = useCallback(async (): Promise<ShortlistedCardData[] | null> => {
@@ -98,15 +73,31 @@ export const ShortlistedScreen: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    fetchShortlist().then(mapped => {
-      if (active && mapped !== null) {
-        setItems(mapped);
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!isAuthenticated) {
+        setItems([]);
+        setIsLoading(false);
+        return;
       }
+
+      setIsLoading(true);
+      fetchShortlist()
+        .then(mapped => {
+          if (active && mapped !== null) {
+            setItems(mapped);
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setIsLoading(false);
+          }
+        });
     });
     return () => {
       active = false;
     };
-  }, [fetchShortlist]);
+  }, [fetchShortlist, isAuthenticated]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -200,99 +191,103 @@ export const ShortlistedScreen: React.FC = () => {
         </View>
       </View>
 
-      <FlatList
-        data={visibleItems}
-        keyExtractor={item => item.id}
-        showsVerticalScrollIndicator={false}
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
-        contentContainerStyle={styles.listContent}
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => router.push(`/profile/${item.id}` as never)}
-            style={({ pressed }) => [
-              styles.card,
-              {
-                backgroundColor: cardBackground,
-                borderColor: cardBorder,
-                opacity: pressed ? 0.94 : 1,
-              },
-            ]}
-          >
-            <Image source={{ uri: item.avatarUri }} style={styles.avatar} contentFit="cover" />
+      {isLoading ? (
+        <ShortlistedSkeleton />
+      ) : (
+        <FlatList
+          data={visibleItems}
+          keyExtractor={item => item.id}
+          showsVerticalScrollIndicator={false}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => router.push(`/profile/${item.id}` as never)}
+              style={({ pressed }) => [
+                styles.card,
+                {
+                  backgroundColor: cardBackground,
+                  borderColor: cardBorder,
+                  opacity: pressed ? 0.94 : 1,
+                },
+              ]}
+            >
+              <Image source={{ uri: item.avatarUri }} style={styles.avatar} contentFit="cover" />
 
-            <View style={styles.cardBody}>
-              <View style={styles.nameRow}>
-                <Text style={[styles.nameText, { color: colors.text }]} numberOfLines={1}>
-                  {item.name}, {item.age}
+              <View style={styles.cardBody}>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.nameText, { color: colors.text }]} numberOfLines={1}>
+                    {item.name}, {item.age}
+                  </Text>
+                  {item.isVerified && (
+                    <MaterialCommunityIcons name="check-decagram" size={16} color="#3B82F6" />
+                  )}
+                </View>
+
+                <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {item.occupation} • {item.height}
                 </Text>
-                {item.isVerified && (
-                  <MaterialCommunityIcons name="check-decagram" size={16} color="#3B82F6" />
-                )}
-              </View>
+                <Text style={[styles.subMetaText, { color: colors.textMuted }]} numberOfLines={1}>
+                  {item.city} • {item.religion}
+                </Text>
 
-              <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
-                {item.occupation} • {item.height}
-              </Text>
-              <Text style={[styles.subMetaText, { color: colors.textMuted }]} numberOfLines={1}>
-                {item.city} • {item.religion}
-              </Text>
-
-              <View style={styles.actionsRow}>
-                <Pressable
-                  onPress={() => handleSendInterest(item)}
-                  style={[
-                    styles.interestBtn,
-                    {
-                      backgroundColor: item.isInterestSent
-                        ? isDark
-                          ? '#23222A'
-                          : '#F3F4F6'
-                        : '#FD4C82',
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={item.isInterestSent ? 'checkmark-circle' : 'heart-outline'}
-                    size={15}
-                    color={item.isInterestSent ? '#10B981' : '#FFFFFF'}
-                  />
-                  <Text
+                <View style={styles.actionsRow}>
+                  <Pressable
+                    onPress={() => handleSendInterest(item)}
                     style={[
-                      styles.interestBtnText,
-                      { color: item.isInterestSent ? colors.text : '#FFFFFF' },
+                      styles.interestBtn,
+                      {
+                        backgroundColor: item.isInterestSent
+                          ? isDark
+                            ? '#23222A'
+                            : '#F3F4F6'
+                          : '#FD4C82',
+                      },
                     ]}
                   >
-                    {item.isInterestSent ? 'Interest Sent' : 'Send Interest'}
-                  </Text>
-                </Pressable>
+                    <Ionicons
+                      name={item.isInterestSent ? 'checkmark-circle' : 'heart-outline'}
+                      size={15}
+                      color={item.isInterestSent ? '#10B981' : '#FFFFFF'}
+                    />
+                    <Text
+                      style={[
+                        styles.interestBtnText,
+                        { color: item.isInterestSent ? colors.text : '#FFFFFF' },
+                      ]}
+                    >
+                      {item.isInterestSent ? 'Interest Sent' : 'Send Interest'}
+                    </Text>
+                  </Pressable>
 
-                <Pressable
-                  onPress={() => handleRemove(item)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove from shortlist"
-                  style={[
-                    styles.removeBtn,
-                    {
-                      backgroundColor: isDark ? '#23222A' : '#F9FAFB',
-                      borderColor: cardBorder,
-                    },
-                  ]}
-                >
-                  <Ionicons name="bookmark" size={16} color="#FD4C82" />
-                </Pressable>
+                  <Pressable
+                    onPress={() => handleRemove(item)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove from shortlist"
+                    style={[
+                      styles.removeBtn,
+                      {
+                        backgroundColor: isDark ? '#23222A' : '#F9FAFB',
+                        borderColor: cardBorder,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="bookmark" size={16} color="#FD4C82" />
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          </Pressable>
-        )}
-        ListEmptyComponent={
-          <EmptyState
-            title="No Shortlisted Profiles Yet"
-            description="Tap the heart or bookmark icon on profiles you like to save them here for later."
-          />
-        }
-      />
+            </Pressable>
+          )}
+          ListEmptyComponent={
+            <EmptyState
+              title="No Shortlisted Profiles Yet"
+              description="Tap the heart or bookmark icon on profiles you like to save them here for later."
+            />
+          }
+        />
+      )}
     </ScreenWrapper>
   );
 };

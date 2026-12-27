@@ -47,6 +47,7 @@ export interface BackendProfile {
   siblings: string | null;
   avatarUrl: string | null;
   isOnline: boolean;
+  showOnlineStatus?: boolean;
   isSpotlight: boolean;
   completenessScore: number;
   profileViews: number;
@@ -113,6 +114,18 @@ export interface BackendInterest {
 }
 
 export interface BackendShortlistItem {
+  id: string;
+  userId: string;
+  targetUserId: string;
+  createdAt: string;
+  target: {
+    id: string;
+    isVerified: boolean;
+    profile: BackendProfile | null;
+  };
+}
+
+export interface BackendIgnoredItem {
   id: string;
   userId: string;
   targetUserId: string;
@@ -329,6 +342,14 @@ export const profilesApi = {
     return res.data;
   },
 
+  async updatePresence(payload: { isOnline?: boolean; showOnlineStatus?: boolean }) {
+    const res = await http.patch<ApiEnvelope<{ isOnline: boolean; showOnlineStatus: boolean }>>(
+      '/profiles/me/presence',
+      payload
+    );
+    return res.data;
+  },
+
   async uploadAvatar(uri: string) {
     const formData = buildImageFormData(uri);
     const res = await http.post<ApiEnvelope<{ avatarUrl: string; storagePath: string }>>(
@@ -417,11 +438,39 @@ export const matchesApi = {
     const res = await http.get<ApiEnvelope<BackendShortlistItem[]>>('/matches/shortlist');
     return res.data;
   },
+
+  async getIgnored() {
+    const res = await http.get<ApiEnvelope<BackendIgnoredItem[]>>('/matches/ignored');
+    return res.data;
+  },
+
+  async ignoreUser(targetUserId: string) {
+    return http.post<ApiEnvelope<unknown> & { ignored: boolean }>(
+      `/matches/ignore/${targetUserId}`
+    );
+  },
+
+  async unignoreUser(targetUserId: string) {
+    return http.delete<ApiEnvelope<unknown> & { ignored: boolean }>(
+      `/matches/ignore/${targetUserId}`
+    );
+  },
+
+  async clearIgnored() {
+    return http.delete<ApiEnvelope<unknown>>('/matches/ignore');
+  },
 };
 
 export const chatsApi = {
   async getConversations() {
     const res = await http.get<ApiEnvelope<BackendConversationSummary[]>>('/chats/conversations');
+    return res.data;
+  },
+
+  async getOrCreateConversation(partnerUserId: string) {
+    const res = await http.post<ApiEnvelope<BackendConversationSummary>>('/chats/conversations', {
+      partnerUserId,
+    });
     return res.data;
   },
 

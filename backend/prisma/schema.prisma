@@ -92,6 +92,8 @@ model User {
   mutedUsers         MutedUser[]        @relation("MuteOwner")
   mutedBy            MutedUser[]        @relation("MuteTarget")
   deviceTokens       DeviceToken[]
+  ignoredProfiles    IgnoredProfile[]   @relation("IgnoreOwner")
+  ignoredBy          IgnoredProfile[]   @relation("IgnoreTarget")
 
   @@index([role])
   @@index([isVerified])
@@ -160,6 +162,7 @@ model Profile {
   preferredCities    String[] @default([])
   avatarUrl          String?
   isOnline           Boolean  @default(false)
+  showOnlineStatus   Boolean  @default(true)
   isSpotlight        Boolean  @default(false)
   completenessScore  Int      @default(40)
   profileViews       Int      @default(0)
@@ -349,4 +352,17 @@ model DeviceToken {
   @@index([userId, isActive])
   @@index([fcmToken])
   @@index([expoPushToken])
+}
+
+model IgnoredProfile {
+  id           String   @id @default(cuid())
+  userId       String
+  targetUserId String
+  createdAt    DateTime @default(now())
+
+  user   User @relation("IgnoreOwner", fields: [userId], references: [id], onDelete: Cascade)
+  target User @relation("IgnoreTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetUserId])
+  @@index([userId, createdAt])
 }

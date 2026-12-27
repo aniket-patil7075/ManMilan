@@ -20,67 +20,66 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useBlockStore } from '@/store/useBlockStore';
 import { useMuteStore } from '@/store/useMuteStore';
 import { useChatActionsStore } from '@/store/useChatActionsStore';
-import { chatsApi } from '@/services/api/manmilanApi';
+import { chatsApi, profilesApi } from '@/services/api/manmilanApi';
+import { ChatDetailSkeleton } from '@/components/loaders/ScreenSkeletons';
 import { ChatDetailHeader } from '../components/ChatDetailHeader';
 import { MessageBubble } from '../components/MessageBubble';
 import { ChatComposer } from '../components/ChatComposer';
 import { ChatMessage, ChatPartner } from '../types';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 
-const INITIAL_PARTNER: ChatPartner = {
-  id: '1',
-  name: 'Shanaya',
-  avatarSource: { uri: USER_PROFILE_PHOTOS[0] },
-  isOnline: true,
-};
-
-const INITIAL_MESSAGES: ChatMessage[] = [
-  {
-    id: '1',
-    text: 'Hello! How are you?',
-    time: '11:43',
-    isSender: true,
-  },
-  {
-    id: '2',
-    text: 'Hey! I am great and you?',
-    time: '11:40',
-    isSender: false,
-    replyTo: {
-      sender: 'Shanaya',
-      text: 'Hello! How are you?',
-    },
-  },
-  {
-    id: '3',
-    text: 'I am great as well!',
-    time: '11:43',
-    isSender: true,
-  },
-  {
-    id: '4',
-    text: 'Btw Are you free on Sunday?\nWanna hang out',
-    time: '11:45',
-    isSender: false,
-  },
-  {
-    id: '5',
-    text: 'in evening?',
-    time: '11:45',
-    isSender: false,
-  },
-  {
-    id: '6',
-    text: 'Of course! Let’s meet',
-    time: '11:43',
-    isSender: true,
-  },
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
+
+function getLocalDayKey(iso?: string): string {
+  const date = iso ? new Date(iso) : new Date();
+  const valid = Number.isNaN(date.getTime()) ? new Date() : date;
+  const year = valid.getFullYear();
+  const month = String(valid.getMonth() + 1).padStart(2, '0');
+  const day = String(valid.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatChatDateLabel(iso?: string): string {
+  const raw = iso ? new Date(iso) : new Date();
+  const msgDate = Number.isNaN(raw.getTime()) ? new Date() : raw;
+  const now = new Date();
+
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfMsgDay = new Date(
+    msgDate.getFullYear(),
+    msgDate.getMonth(),
+    msgDate.getDate()
+  ).getTime();
+  const diffDays = Math.round((startOfToday - startOfMsgDay) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return `${msgDate.getDate()} ${MONTH_NAMES[msgDate.getMonth()]}, ${msgDate.getFullYear()}`;
+}
 
 export const ChatDetailScreen: React.FC = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, partnerUserId, partnerName, partnerAvatar, isOnline } = useLocalSearchParams<{
+    id?: string;
+    partnerUserId?: string;
+    partnerName?: string;
+    partnerAvatar?: string;
+    isOnline?: string;
+  }>();
   const { colors, isDark } = useTheme();
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const currentUserId = useAuthStore(state => state.user?.id);
@@ -90,22 +89,25 @@ export const ChatDetailScreen: React.FC = () => {
   const mutedUsers = useMuteStore(state => state.mutedUsers);
   const muteUser = useMuteStore(state => state.muteUser);
   const unmuteUser = useMuteStore(state => state.unmuteUser);
-  const clearedConversationIds = useChatActionsStore(state => state.clearedConversationIds);
-  const deletedMessageIds = useChatActionsStore(state => state.deletedMessageIds);
   const markChatCleared = useChatActionsStore(state => state.markChatCleared);
   const unmarkChatCleared = useChatActionsStore(state => state.unmarkChatCleared);
   const markChatDeleted = useChatActionsStore(state => state.markChatDeleted);
   const markMessageDeleted = useChatActionsStore(state => state.markMessageDeleted);
-  const [partner, setPartner] = useState<ChatPartner>(INITIAL_PARTNER);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(
+    !partnerUserId && id ? id : null
+  );
+  const [partner, setPartner] = useState<ChatPartner>(() => ({
+    id: partnerUserId || id || '',
+    name: partnerName?.trim() || 'Chat',
+    avatarSource: { uri: partnerAvatar || USER_PROFILE_PHOTOS[0] },
+    isOnline: isOnline === '1',
+  }));
   const [remoteBlocked, setRemoteBlocked] = useState<{
     isBlocked: boolean;
     isBlockedByMe: boolean;
   }>({ isBlocked: false, isBlockedByMe: false });
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    id && clearedConversationIds.includes(id)
-      ? []
-      : INITIAL_MESSAGES.filter(m => !deletedMessageIds.includes(m.id))
-  );
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(Boolean(isAuthenticated && id));
   const [inputText, setInputText] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const flatListRef = useRef<FlatList>(null);
@@ -123,75 +125,151 @@ export const ChatDetailScreen: React.FC = () => {
   const isBlockedEitherWay = isBlockedByMe || remoteBlocked.isBlocked;
 
   useEffect(() => {
-    if (!isAuthenticated || !id) return;
+    let active = true;
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      if (!isAuthenticated || (!id && !partnerUserId)) {
+        setIsLoading(false);
+        return;
+      }
 
-    Promise.all([chatsApi.getConversations().catch(() => []), chatsApi.getMessages(id)])
-      .then(([convs, remoteMessages]) => {
-        const currentConv = convs.find(c => c.id === id);
+      setIsLoading(true);
+
+      try {
+        const convs = await chatsApi.getConversations().catch(() => []);
+        if (!active) return;
+
+        let currentConv = convs.find(
+          c =>
+            (id && c.id === id) ||
+            (partnerUserId && c.partner.id === partnerUserId) ||
+            (id && c.partner.id === id)
+        );
+
+        if (!currentConv && partnerUserId) {
+          currentConv =
+            (await chatsApi.getOrCreateConversation(partnerUserId).catch(() => null)) || undefined;
+          if (!active) return;
+        }
+
+        const resolvedConvId = currentConv?.id || (!partnerUserId ? id : undefined);
+        if (resolvedConvId) {
+          setActiveConversationId(resolvedConvId);
+        }
+
         if (currentConv) {
           setPartner({
             id: currentConv.partner.id,
-            name: currentConv.partner.profile?.displayName || 'Match',
+            name: currentConv.partner.profile?.displayName || partnerName?.trim() || 'Member',
             avatarSource: {
-              uri: currentConv.partner.profile?.avatarUrl || USER_PROFILE_PHOTOS[0],
+              uri:
+                currentConv.partner.profile?.avatarUrl || partnerAvatar || USER_PROFILE_PHOTOS[0],
             },
-            isOnline: Boolean(currentConv.partner.profile?.isOnline),
+            isOnline: Boolean(!currentConv.isBlocked && currentConv.partner.profile?.isOnline),
           });
           setRemoteBlocked({
             isBlocked: Boolean(currentConv.isBlocked),
             isBlockedByMe: Boolean(currentConv.isBlockedByMe),
           });
+        } else if (!partnerName && id) {
+          const remoteProfile = await profilesApi.getProfileById(id).catch(() => null);
+          if (active && remoteProfile) {
+            setPartner({
+              id: remoteProfile.userId || remoteProfile.id,
+              name: remoteProfile.displayName || remoteProfile.fullName || 'Member',
+              avatarSource: {
+                uri: remoteProfile.avatarUrl || partnerAvatar || USER_PROFILE_PHOTOS[0],
+              },
+              isOnline: Boolean(remoteProfile.isOnline),
+            });
+          }
         }
 
-        if (remoteMessages.length > 0) {
-          setMessages(
-            remoteMessages.map(m => ({
-              id: m.id,
-              text: m.content,
-              time: new Date(m.createdAt).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-              isSender: currentUserId ? m.senderId === currentUserId : false,
-            }))
-          );
-        } else if (currentConv) {
+        if (resolvedConvId) {
+          const remoteMessages = await chatsApi.getMessages(resolvedConvId).catch(() => []);
+          if (!active) return;
+
+          const { clearedConversationIds: clearedIds, deletedMessageIds: deletedIds } =
+            useChatActionsStore.getState();
+          if (clearedIds.includes(resolvedConvId)) {
+            setMessages([]);
+          } else {
+            setMessages(
+              remoteMessages
+                .filter(m => !deletedIds.includes(m.id))
+                .map(m => ({
+                  id: m.id,
+                  text: m.content,
+                  time: new Date(m.createdAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                  createdAt: m.createdAt,
+                  isSender: currentUserId ? m.senderId === currentUserId : false,
+                }))
+            );
+          }
+
+          chatsApi.markRead(resolvedConvId).catch(() => {});
+        } else {
           setMessages([]);
         }
+      } catch {
+        // Keep current messages on transient network error
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    });
 
-        chatsApi.markRead(id).catch(() => {});
-      })
-      .catch(() => {
-        // Keep demo messages if conversation ID is local mock
-      });
-  }, [id, isAuthenticated, currentUserId]);
+    return () => {
+      active = false;
+    };
+  }, [id, partnerUserId, partnerName, partnerAvatar, isAuthenticated, currentUserId]);
 
   const handleSend = async () => {
     if (!inputText.trim() || isBlockedEitherWay) return;
     const textToSend = inputText.trim();
     const tempId = Date.now().toString();
 
+    const nowIso = new Date().toISOString();
+
     const optimisticMessage: ChatMessage = {
       id: tempId,
       text: textToSend,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: new Date(nowIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAt: nowIso,
       isSender: true,
     };
 
     setMessages(prev => [...prev, optimisticMessage]);
     setInputText('');
-    if (id) {
-      unmarkChatCleared(id);
+    const targetClearId = activeConversationId || id;
+    if (targetClearId) {
+      unmarkChatCleared(targetClearId);
     }
 
     setTimeout(() => {
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 100);
 
-    if (isAuthenticated && id) {
+    if (isAuthenticated) {
       try {
-        const saved = await chatsApi.sendMessage(id, textToSend);
-        setMessages(prev => prev.map(m => (m.id === tempId ? { ...m, id: saved.id } : m)));
+        let convId = activeConversationId || (!partnerUserId ? id : null);
+        if (!convId && (partnerUserId || partner.id)) {
+          const ensured = await chatsApi.getOrCreateConversation(partnerUserId || partner.id);
+          convId = ensured.id;
+          setActiveConversationId(ensured.id);
+        }
+        if (convId) {
+          const saved = await chatsApi.sendMessage(convId, textToSend);
+          setMessages(prev =>
+            prev.map(m =>
+              m.id === tempId
+                ? { ...m, id: saved.id, createdAt: saved.createdAt || m.createdAt }
+                : m
+            )
+          );
+        }
       } catch {
         // Message remains locally visible if offline
       }
@@ -258,8 +336,9 @@ export const ChatDetailScreen: React.FC = () => {
         onPress: async () => {
           setMessages(prev => prev.filter(m => m.id !== message.id));
           markMessageDeleted(message.id);
-          if (isAuthenticated && id) {
-            await chatsApi.deleteMessage(id, message.id).catch(() => {});
+          const convId = activeConversationId || (!partnerUserId ? id : null);
+          if (isAuthenticated && convId) {
+            await chatsApi.deleteMessage(convId, message.id).catch(() => {});
           }
         },
       },
@@ -275,10 +354,11 @@ export const ChatDetailScreen: React.FC = () => {
         style: 'destructive',
         onPress: async () => {
           setMessages([]);
-          if (id) {
-            markChatCleared(id);
+          const convId = activeConversationId || (!partnerUserId ? id : null);
+          if (convId) {
+            markChatCleared(convId);
             if (isAuthenticated) {
-              await chatsApi.clearChat(id).catch(() => {});
+              await chatsApi.clearChat(convId).catch(() => {});
             }
           }
         },
@@ -294,10 +374,11 @@ export const ChatDetailScreen: React.FC = () => {
         text: 'Delete Chat',
         style: 'destructive',
         onPress: async () => {
-          if (id) {
-            markChatDeleted(id);
+          const convId = activeConversationId || (!partnerUserId ? id : null);
+          if (convId) {
+            markChatDeleted(convId);
             if (isAuthenticated) {
-              await chatsApi.deleteConversation(id).catch(() => {});
+              await chatsApi.deleteConversation(convId).catch(() => {});
             }
           }
           router.replace('/(tabs)/chats' as never);
@@ -387,68 +468,83 @@ export const ChatDetailScreen: React.FC = () => {
         style={styles.keyboardContainer}
       >
         {/* Messages List */}
-        <FlatList
-          ref={flatListRef}
-          data={messages}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <MessageBubble message={item} onLongPress={() => handleDeleteSingleMessage(item)} />
-          )}
-          ListEmptyComponent={
-            <View style={styles.emptyChatWrap}>
-              <Text style={[styles.emptyChatText, { color: colors.textMuted }]}>
-                No messages yet. Long press any message to delete it individually.
-              </Text>
-            </View>
-          }
-          ListHeaderComponent={
-            <View style={styles.dateSeparator}>
-              <View
-                style={[
-                  styles.dateLine,
-                  { backgroundColor: isDark ? colors.borderSubtle : '#E5E7EB' },
-                ]}
-              />
-              <Text style={[styles.dateText, { color: colors.textSecondary }]}>
-                11 August, 2021
-              </Text>
-              <View
-                style={[
-                  styles.dateLine,
-                  { backgroundColor: isDark ? colors.borderSubtle : '#E5E7EB' },
-                ]}
-              />
-            </View>
-          }
-          ListFooterComponent={
-            isBlockedEitherWay ? (
-              <View style={styles.blockedHistoryNoticeWrap}>
-                <View
-                  style={[
-                    styles.blockedHistoryNotice,
-                    {
-                      backgroundColor: isDark ? '#1F1E24' : '#F3F4F6',
-                      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E5E7EB',
-                    },
-                  ]}
-                >
-                  <Text style={[styles.blockedHistoryText, { color: colors.textSecondary }]}>
-                    {isBlockedByMe
-                      ? 'You blocked this user.'
-                      : 'You cannot send messages to this user.'}
-                  </Text>
-                  {isBlockedByMe ? (
-                    <Pressable onPress={handleUnblockFromChat} hitSlop={8}>
-                      <Text style={styles.unblockLinkText}>Tap to unblock</Text>
-                    </Pressable>
+        {isLoading ? (
+          <ChatDetailSkeleton />
+        ) : (
+          <FlatList
+            ref={flatListRef}
+            data={messages}
+            keyExtractor={item => item.id}
+            renderItem={({ item, index }) => {
+              const showDateDivider =
+                index === 0 ||
+                getLocalDayKey(messages[index - 1]?.createdAt) !== getLocalDayKey(item.createdAt);
+
+              return (
+                <View>
+                  {showDateDivider ? (
+                    <View style={styles.dateSeparator}>
+                      <View
+                        style={[
+                          styles.dateLine,
+                          { backgroundColor: isDark ? colors.borderSubtle : '#E5E7EB' },
+                        ]}
+                      />
+                      <Text style={[styles.dateText, { color: colors.textSecondary }]}>
+                        {formatChatDateLabel(item.createdAt)}
+                      </Text>
+                      <View
+                        style={[
+                          styles.dateLine,
+                          { backgroundColor: isDark ? colors.borderSubtle : '#E5E7EB' },
+                        ]}
+                      />
+                    </View>
                   ) : null}
+                  <MessageBubble
+                    message={item}
+                    onLongPress={() => handleDeleteSingleMessage(item)}
+                  />
                 </View>
+              );
+            }}
+            ListEmptyComponent={
+              <View style={styles.emptyChatWrap}>
+                <Text style={[styles.emptyChatText, { color: colors.textMuted }]}>
+                  No messages yet. Say hello to start the conversation.
+                </Text>
               </View>
-            ) : undefined
-          }
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
-        />
+            }
+            ListFooterComponent={
+              isBlockedEitherWay ? (
+                <View style={styles.blockedHistoryNoticeWrap}>
+                  <View
+                    style={[
+                      styles.blockedHistoryNotice,
+                      {
+                        backgroundColor: isDark ? '#1F1E24' : '#F3F4F6',
+                        borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E5E7EB',
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.blockedHistoryText, { color: colors.textSecondary }]}>
+                      {isBlockedByMe
+                        ? 'You blocked this user.'
+                        : 'You cannot send messages to this user.'}
+                    </Text>
+                    {isBlockedByMe ? (
+                      <Pressable onPress={handleUnblockFromChat} hitSlop={8}>
+                        <Text style={styles.unblockLinkText}>Tap to unblock</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              ) : undefined
+            }
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.listContent}
+          />
+        )}
 
         {/* Bottom Composer (hidden when blocked) */}
         {!isBlockedEitherWay ? (

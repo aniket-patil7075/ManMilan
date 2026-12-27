@@ -7,6 +7,7 @@ import { LOGGED_IN_USER_PHOTO } from '@/constants';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { useTheme } from '@/theme';
 import { asyncStorage } from '@/services/storage/asyncStorage';
+import { profilesApi } from '@/services/api/manmilanApi';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ThemePreference, useAppStore } from '@/store/useAppStore';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
@@ -44,7 +45,7 @@ const THEME_OPTIONS: {
 export const SettingsScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const { user, logout } = useAuthStore();
+  const { user, isAuthenticated, logout } = useAuthStore();
   const { themePreference, setThemePreference } = useAppStore();
   const activePlanId = useSubscriptionStore(state => state.planId);
   const { draft, resetDraft } = useOnboardingDraftStore();
@@ -62,10 +63,21 @@ export const SettingsScreen: React.FC = () => {
       })
       .catch(() => {});
 
+    if (isAuthenticated) {
+      profilesApi
+        .getMyProfile()
+        .then(profile => {
+          if (active && typeof profile.showOnlineStatus === 'boolean') {
+            setPrefs(prev => ({ ...prev, showOnlineStatus: profile.showOnlineStatus! }));
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const updatePref = async <K extends keyof SettingsPreferences>(
     key: K,
@@ -74,6 +86,9 @@ export const SettingsScreen: React.FC = () => {
     const next = { ...prefs, [key]: value };
     setPrefs(next);
     await asyncStorage.setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, next).catch(() => {});
+    if (key === 'showOnlineStatus' && isAuthenticated) {
+      profilesApi.updatePresence({ showOnlineStatus: Boolean(value) }).catch(() => {});
+    }
   };
 
   const handleBack = () => {

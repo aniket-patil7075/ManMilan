@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Image, ImageSource } from 'expo-image';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LOGGED_IN_USER_PHOTO, USER_PROFILE_PHOTOS } from '@/constants';
 import { useTheme } from '@/theme';
@@ -44,6 +44,24 @@ export const MyProfileScreen: React.FC = () => {
   const [photos, setPhotos] = useState<string[]>(USER_PHOTOS_GALLERY);
   const [profileCode, setProfileCode] = useState('MM-42839');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const shouldReopenDrawerRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!shouldReopenDrawerRef.current) return undefined;
+      shouldReopenDrawerRef.current = false;
+      const timer = setTimeout(() => {
+        setIsDrawerOpen(true);
+      }, 60);
+      return () => clearTimeout(timer);
+    }, [])
+  );
+
+  const navigateFromDrawer = (route: string) => {
+    shouldReopenDrawerRef.current = true;
+    setIsDrawerOpen(false);
+    router.push(route as never);
+  };
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -819,39 +837,15 @@ export const MyProfileScreen: React.FC = () => {
           router.replace('/(tabs)');
         }}
         onMyProfilePress={() => setIsDrawerOpen(false)}
-        onUpgradePress={() => {
-          setIsDrawerOpen(false);
-          router.push('/plans' as never);
-        }}
+        onUpgradePress={() => navigateFromDrawer('/plans')}
         onDarkModePress={handleToggleDarkMode}
-        onBlockedUsersPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/blocked-users' as never);
-        }}
-        onMutedUsersPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/muted-users' as never);
-        }}
-        onAlertsPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/notifications' as never);
-        }}
-        onPrivacyPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/privacy-security' as never);
-        }}
-        onSafetyCenterPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/safety-center' as never);
-        }}
-        onHelpPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/help-support' as never);
-        }}
-        onSettingsPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/settings' as never);
-        }}
+        onBlockedUsersPress={() => navigateFromDrawer('/blocked-users')}
+        onMutedUsersPress={() => navigateFromDrawer('/muted-users')}
+        onAlertsPress={() => navigateFromDrawer('/notifications')}
+        onPrivacyPress={() => navigateFromDrawer('/privacy-security')}
+        onSafetyCenterPress={() => navigateFromDrawer('/safety-center')}
+        onHelpPress={() => navigateFromDrawer('/help-support')}
+        onSettingsPress={() => navigateFromDrawer('/settings')}
         onLogoutPress={handleLogout}
       />
     </View>

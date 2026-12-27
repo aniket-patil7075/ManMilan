@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View, ViewStyle } from 'react-native';
+import { StyleSheet, View, ViewStyle } from 'react-native';
 import { Image, ImageProps } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
+import { SkeletonBox } from './SkeletonLoader';
 
 export interface ImageLoaderProps extends ImageProps {
   containerStyle?: ViewStyle;
@@ -43,8 +44,8 @@ export const ImageLoader: React.FC<ImageLoaderProps> = ({
       )}
 
       {isLoading && (
-        <View style={[styles.loaderOverlay, { backgroundColor: colors.borderSubtle }]}>
-          <ActivityIndicator color={colors.primary} size="small" />
+        <View style={styles.loaderOverlay}>
+          <SkeletonBox width="100%" height="100%" borderRadius={0} />
         </View>
       )}
     </View>

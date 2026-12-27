@@ -1,14 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +7,7 @@ import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
+import { InlineButtonSkeleton } from '@/components/loaders/SkeletonLoader';
 import {
   BILLING_OPTIONS,
   BillingCycle,
@@ -648,7 +640,7 @@ export const PlansScreen: React.FC = () => {
           ]}
         >
           {isSyncing ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <InlineButtonSkeleton tone="onPrimary" />
           ) : (
             <Text style={styles.ctaButtonText}>{ctaLabel}</Text>
           )}
@@ -758,7 +750,7 @@ export const PlansScreen: React.FC = () => {
               style={[styles.confirmPayBtn, { backgroundColor: selectedPlan.accentColor }]}
             >
               {isSyncing ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <InlineButtonSkeleton tone="onPrimary" />
               ) : (
                 <>
                   <Ionicons name="shield-checkmark" size={18} color="#FFFFFF" />

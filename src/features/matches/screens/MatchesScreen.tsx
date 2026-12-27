@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
+import { MatchesSkeleton } from '@/components/loaders/ScreenSkeletons';
 import { SearchBar } from '@/features/home/components/SearchBar';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -15,84 +16,14 @@ import { FilterModal } from '../components/FilterModal';
 import { FilterCriteria, MatchProfile } from '../types';
 import { buildDiscoverParams, matchesAllCriteria } from '../utils/filterProfiles';
 
-const INITIAL_MATCHES: MatchProfile[] = [
-  {
-    id: '1',
-    name: 'Aditi Juneja',
-    profession: 'Software Engineer',
-    age: 25,
-    height: '5\'3"',
-    income: '₹10L - ₹20L',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[1] },
-    religion: 'Hindu',
-    maritalStatus: 'Never Married',
-    education: 'Bachelors',
-    diet: 'Vegetarian',
-    isVerified: true,
-    hasPhoto: true,
-  },
-  {
-    id: '2',
-    name: 'Isha Gupta',
-    profession: 'Financial Analyst',
-    age: 26,
-    height: '5\'5"',
-    income: '₹20L - ₹50L',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[2] },
-    religion: 'Hindu',
-    maritalStatus: 'Never Married',
-    education: 'Masters',
-    diet: 'Eggetarian',
-    isVerified: true,
-    hasPhoto: true,
-  },
-  {
-    id: '3',
-    name: 'Shanaya Malik',
-    profession: 'UX Designer',
-    age: 24,
-    height: '5\'4"',
-    income: '₹10L - ₹20L',
-    location: 'Mumbai, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[0] },
-    religion: 'Muslim',
-    maritalStatus: 'Never Married',
-    education: 'Bachelors',
-    diet: 'Non-Veg',
-    isVerified: true,
-    hasPhoto: true,
-  },
-  {
-    id: '4',
-    name: 'Ananya Singh',
-    profession: 'Doctor / Physician',
-    age: 27,
-    height: '5\'6"',
-    income: '₹20L - ₹50L',
-    location: 'Bengaluru, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[3] },
-    religion: 'Sikh',
-    maritalStatus: 'Never Married',
-    education: 'Medical',
-    diet: 'Vegetarian',
-    isVerified: true,
-    hasPhoto: true,
-  },
-];
-
 export const MatchesScreen: React.FC = () => {
   const router = useRouter();
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const blockedUsers = useBlockStore(state => state.blockedUsers);
   const blockUser = useBlockStore(state => state.blockUser);
   const [searchQuery, setSearchQuery] = useState('');
-  const [matches, setMatches] = useState<MatchProfile[]>(INITIAL_MATCHES);
+  const [matches, setMatches] = useState<MatchProfile[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(isAuthenticated);
   const [refreshing, setRefreshing] = useState(false);
   const [sentInterests, setSentInterests] = useState<Record<string, boolean>>({});
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
@@ -141,43 +72,50 @@ export const MatchesScreen: React.FC = () => {
         }
       });
 
-      if (discovered.length > 0) {
-        setSentInterests(sentMap);
-        setMatches(
-          discovered.map((p, idx) => ({
-            id: p.id,
-            userId: p.userId,
-            name: p.displayName || p.fullName,
-            profession: p.occupation || 'Professional',
-            age: p.age ?? 26,
-            height: p.height || '5\'4"',
-            income: p.annualIncome || 'Not specified',
-            location: p.currentCity || 'India',
-            languages: p.motherTongue || 'Hindi, English',
-            imageSource: {
-              uri: p.avatarUrl || USER_PROFILE_PHOTOS[idx % USER_PROFILE_PHOTOS.length],
-            },
-            religion: p.religion ?? undefined,
-            maritalStatus: p.maritalStatus,
-            education: p.highestDegree ?? undefined,
-            diet: p.diet ?? undefined,
-            isVerified: Boolean(p.user?.isVerified),
-            hasPhoto: Boolean(p.avatarUrl),
-            isInterestSent: Boolean(sentMap[p.userId]),
-          }))
-        );
-      }
+      setSentInterests(sentMap);
+      setMatches(
+        discovered.map((p, idx) => ({
+          id: p.id,
+          userId: p.userId,
+          name: p.displayName || p.fullName,
+          profession: p.occupation || 'Professional',
+          age: p.age ?? 26,
+          height: p.height || '5\'4"',
+          income: p.annualIncome || 'Not specified',
+          location: p.currentCity || 'India',
+          languages: p.motherTongue || 'Hindi, English',
+          imageSource: {
+            uri: p.avatarUrl || USER_PROFILE_PHOTOS[idx % USER_PROFILE_PHOTOS.length],
+          },
+          religion: p.religion ?? undefined,
+          maritalStatus: p.maritalStatus,
+          education: p.highestDegree ?? undefined,
+          diet: p.diet ?? undefined,
+          isVerified: Boolean(p.user?.isVerified),
+          hasPhoto: Boolean(p.avatarUrl),
+          isInterestSent: Boolean(sentMap[p.userId]),
+        }))
+      );
     } catch {
-      // Fall back to existing list when offline
+      // Keep existing list when offline
+    } finally {
+      setIsLoading(false);
     }
   }, [isAuthenticated, filters, searchQuery]);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      const clearTimer = setTimeout(() => {
+        setMatches([]);
+        setIsLoading(false);
+      }, 0);
+      return () => clearTimeout(clearTimer);
+    }
     const timer = setTimeout(() => {
       loadMatches();
     }, 250);
     return () => clearTimeout(timer);
-  }, [loadMatches]);
+  }, [loadMatches, isAuthenticated]);
 
   const filteredMatches = useMemo(() => {
     const blockedSet = new Set(
@@ -362,30 +300,38 @@ export const MatchesScreen: React.FC = () => {
       </View>
 
       {/* Matches List */}
-      <FlatList
-        data={filteredMatches}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <MatchListItem
-            {...item}
-            isInterestSent={!!sentInterests[item.userId || item.id]}
-            onSendInterest={() => handleSendInterest(item)}
-            onChatPress={() => handleChatPress(item.name)}
-            onMorePress={() => handleMorePress(item)}
-            onPress={() => router.push(`/profile/${item.id}` as never)}
-          />
-        )}
-        showsVerticalScrollIndicator={false}
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={
-          <EmptyState
-            title="No Matches Found"
-            description={`No profiles match "${searchQuery}". Try searching with different keywords.`}
-          />
-        }
-      />
+      {isLoading ? (
+        <MatchesSkeleton />
+      ) : (
+        <FlatList
+          data={filteredMatches}
+          keyExtractor={item => item.id}
+          renderItem={({ item }) => (
+            <MatchListItem
+              {...item}
+              isInterestSent={!!sentInterests[item.userId || item.id]}
+              onSendInterest={() => handleSendInterest(item)}
+              onChatPress={() => handleChatPress(item.name)}
+              onMorePress={() => handleMorePress(item)}
+              onPress={() => router.push(`/profile/${item.id}` as never)}
+            />
+          )}
+          showsVerticalScrollIndicator={false}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={
+            <EmptyState
+              title="No Matches Found"
+              description={
+                searchQuery
+                  ? `No profiles match "${searchQuery}". Try searching with different keywords.`
+                  : 'No compatible matches available right now. Try adjusting your filters.'
+              }
+            />
+          }
+        />
+      )}
 
       {/* Filter Bottom Sheet Modal */}
       <FilterModal

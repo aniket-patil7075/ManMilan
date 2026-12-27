@@ -239,4 +239,79 @@ router.post(
   }
 );
 
+router.get('/ignored', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const list = await prisma.ignoredProfile.findMany({
+    where: { userId: req.auth!.userId },
+    include: {
+      target: {
+        select: {
+          id: true,
+          isVerified: true,
+          profile: true,
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  res.json({ success: true, data: list });
+});
+
+router.post(
+  '/ignore/:targetUserId',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const targetUserId = String(req.params.targetUserId);
+    const currentUserId = req.auth!.userId;
+
+    if (targetUserId === currentUserId) {
+      throw new ApiError(400, 'You cannot ignore your own profile');
+    }
+
+    const record = await prisma.ignoredProfile.upsert({
+      where: {
+        userId_targetUserId: {
+          userId: currentUserId,
+          targetUserId,
+        },
+      },
+      update: {},
+      create: {
+        userId: currentUserId,
+        targetUserId,
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      ignored: true,
+      data: record,
+    });
+  }
+);
+
+router.delete(
+  '/ignore/:targetUserId',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const targetUserId = String(req.params.targetUserId);
+    await prisma.ignoredProfile.deleteMany({
+      where: {
+        userId: req.auth!.userId,
+        targetUserId,
+      },
+    });
+
+    res.json({ success: true, ignored: false });
+  }
+);
+
+router.delete('/ignore', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  await prisma.ignoredProfile.deleteMany({
+    where: { userId: req.auth!.userId },
+  });
+
+  res.json({ success: true, message: 'Skipped profiles cleared' });
+});
+
 export default router;

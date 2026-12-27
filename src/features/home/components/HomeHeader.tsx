@@ -1,13 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Image, ImageSource } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { LOGGED_IN_USER_PHOTO } from '@/constants';
 
 export interface HomeHeaderProps {
-  userName?: string;
-  subtitle?: string;
   avatarUri?: string;
   avatarSource?: ImageSource | number | string;
   onAvatarPress?: () => void;
@@ -17,8 +15,6 @@ export interface HomeHeaderProps {
 }
 
 export const HomeHeader: React.FC<HomeHeaderProps> = ({
-  userName = 'Ashish',
-  subtitle,
   avatarUri,
   avatarSource,
   onAvatarPress,
@@ -33,7 +29,13 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
 
   return (
     <View style={styles.container}>
-      <Pressable onPress={onAvatarPress} style={styles.userSection}>
+      <Pressable
+        onPress={onAvatarPress}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Open navigation menu"
+        style={styles.userSection}
+      >
         <View style={styles.avatarWrapper}>
           <Image
             source={resolvedAvatar}
@@ -41,16 +43,6 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
             contentFit="cover"
           />
           <View style={[styles.onlineDot, { borderColor: colors.surface }]} />
-        </View>
-        <View style={styles.textContainer}>
-          <Text style={[styles.greeting, { color: colors.text }]} numberOfLines={1}>
-            Hi, {userName}
-          </Text>
-          {subtitle ? (
-            <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          ) : null}
         </View>
       </Pressable>
 
@@ -111,7 +103,6 @@ const styles = StyleSheet.create({
   userSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
   },
   avatarWrapper: {
     position: 'relative',
@@ -130,20 +121,6 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: '#10B981',
     borderWidth: 2,
-  },
-  textContainer: {
-    marginLeft: 10,
-    flex: 1,
-  },
-  greeting: {
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  subtitle: {
-    fontSize: 12,
-    marginTop: 1,
-    fontWeight: '400',
   },
   actionsContainer: {
     flexDirection: 'row',

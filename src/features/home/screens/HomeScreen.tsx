@@ -10,20 +10,21 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from '@/theme';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
+import { HomeFeedSkeleton } from '@/components/loaders/ScreenSkeletons';
 import { SideDrawer } from '@/components/navigation/SideDrawer';
 import { FilterModal } from '@/features/matches/components/FilterModal';
 import { FilterCriteria } from '@/features/matches/types';
 import { buildDiscoverParams, matchesAllCriteria } from '@/features/matches/utils/filterProfiles';
+import { evaluateCompatibility } from '@/features/matches/utils/compatibility';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useBlockStore } from '@/store/useBlockStore';
 import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
 import {
   BackendProfile,
-  chatsApi,
   matchesApi,
   notificationsApi,
   profilesApi,
@@ -32,7 +33,11 @@ import { HomeHeader } from '../components/HomeHeader';
 import { SingleFeedCard, SingleFeedProfile } from '../components/SingleFeedCard';
 import { LOGGED_IN_USER_PHOTO, USER_PROFILE_PHOTOS } from '@/constants';
 
-function mapProfileToFeed(p: BackendProfile, index: number): SingleFeedProfile {
+function mapProfileToFeed(
+  p: BackendProfile,
+  index: number,
+  matchPercentage: number
+): SingleFeedProfile {
   return {
     id: p.id,
     userId: p.userId,
@@ -47,168 +52,13 @@ function mapProfileToFeed(p: BackendProfile, index: number): SingleFeedProfile {
     motherTongue: p.motherTongue ?? undefined,
     profileFor: p.profileFor,
     bio: p.bio ?? undefined,
-    matchPercentage: Math.max(82, Math.min(99, p.completenessScore || 92)),
+    matchPercentage,
     isVerified: Boolean(p.user?.isVerified),
     isOnline: Boolean(p.isOnline),
     hasPhoto: Boolean(p.avatarUrl),
     imageSource: p.avatarUrl || USER_PROFILE_PHOTOS[index % USER_PROFILE_PHOTOS.length],
   };
 }
-
-const INITIAL_FEED_PROFILES: SingleFeedProfile[] = [
-  {
-    id: '1',
-    name: 'Shanaya Gupta',
-    age: 28,
-    height: '5\'5"',
-    occupation: 'Lead UI/UX Designer',
-    education: 'Masters',
-    location: 'New Delhi',
-    diet: 'Vegetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Hindi',
-    managedBy: 'Self',
-    bio: 'Design thinker who enjoys classical music, weekend treks, and meaningful conversations.',
-    matchPercentage: 98,
-    isVerified: true,
-    isOnline: true,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[0],
-  },
-  {
-    id: '2',
-    name: 'Aditi Sharma',
-    age: 27,
-    height: '5\'4"',
-    occupation: 'Software Developer',
-    education: 'Bachelors',
-    location: 'New Delhi',
-    diet: 'Vegetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Hindi',
-    managedBy: 'Parents',
-    bio: 'Tech enthusiast, coffee lover, and family-oriented person looking for an honest partner.',
-    matchPercentage: 96,
-    isVerified: true,
-    isOnline: true,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[1],
-  },
-  {
-    id: '3',
-    name: 'Isha Verma',
-    age: 27,
-    height: '5\'6"',
-    occupation: 'Architect',
-    education: 'Masters',
-    location: 'Gurugram',
-    diet: 'Eggetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Punjabi',
-    managedBy: 'Sibling',
-    bio: 'Passionate about sustainable spaces, travel photography, and quiet Sunday mornings.',
-    matchPercentage: 92,
-    isVerified: true,
-    isOnline: false,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[2],
-  },
-  {
-    id: '4',
-    name: 'Ananya Iyer',
-    age: 27,
-    height: '5\'5"',
-    occupation: 'Software Engineer',
-    education: 'Bachelors',
-    location: 'Bengaluru',
-    diet: 'Vegetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Tamil',
-    managedBy: 'Parents',
-    bio: 'Carnatic music fan and marathon runner seeking someone warm, kind, and ambitious.',
-    matchPercentage: 95,
-    isVerified: true,
-    isOnline: true,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[3],
-  },
-  {
-    id: '5',
-    name: 'Aarushi Kapoor',
-    age: 26,
-    height: '5\'4"',
-    occupation: 'Data Scientist',
-    education: 'Masters',
-    location: 'South Delhi',
-    diet: 'Vegetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Hindi',
-    managedBy: 'Self',
-    bio: 'Loves books, museums, and home-cooked dinners with family.',
-    matchPercentage: 91,
-    isVerified: true,
-    isOnline: false,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[4],
-  },
-  {
-    id: '6',
-    name: 'Anshika Nair',
-    age: 26,
-    height: '5\'5"',
-    occupation: 'Product Designer',
-    education: 'Masters',
-    location: 'Noida',
-    diet: 'Non-Vegetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Malayalam',
-    managedBy: 'Parents',
-    bio: 'Curious mind, minimalist aesthetic, and always ready for a coastal road trip.',
-    matchPercentage: 94,
-    isVerified: true,
-    isOnline: true,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[5],
-  },
-  {
-    id: '7',
-    name: 'Vrinda Joshi',
-    age: 28,
-    height: '5\'6"',
-    occupation: 'Fashion Consultant',
-    education: 'Bachelors',
-    location: 'New Delhi',
-    diet: 'Vegetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Marathi',
-    managedBy: 'Sibling',
-    bio: 'Creative soul who values family traditions and modern thinking equally.',
-    matchPercentage: 89,
-    isVerified: false,
-    isOnline: false,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[6],
-  },
-  {
-    id: '8',
-    name: 'Ishani Mehta',
-    age: 27,
-    height: '5\'3"',
-    occupation: 'Financial Analyst',
-    education: 'CA / CS',
-    location: 'Mumbai',
-    diet: 'Vegetarian',
-    maritalStatus: 'Never Married',
-    motherTongue: 'Gujarati',
-    managedBy: 'Parents',
-    bio: 'Balanced life between numbers, yoga, and exploring artisanal cafes.',
-    matchPercentage: 93,
-    isVerified: true,
-    isOnline: true,
-    hasPhoto: true,
-    imageSource: USER_PROFILE_PHOTOS[7],
-  },
-];
 
 export const HomeScreen: React.FC = () => {
   const router = useRouter();
@@ -220,20 +70,39 @@ export const HomeScreen: React.FC = () => {
   const draft = useOnboardingDraftStore(state => state.draft);
 
   const flatListRef = useRef<FlatList<SingleFeedProfile>>(null);
+  const shouldReopenDrawerRef = useRef(false);
+  const chatNavLockRef = useRef(false);
   const [feedHeight, setFeedHeight] = useState(0);
 
-  const userFullName = draft.displayName.trim() || draft.fullName.trim() || 'Ashish Singh';
-  const userFirstName = userFullName.split(' ')[0] || 'Ashish';
+  const userFullName = draft.displayName.trim() || draft.fullName.trim() || 'Member';
   const userAvatarUri = draft.profileImageUri || LOGGED_IN_USER_PHOTO;
 
-  const [profiles, setProfiles] = useState<SingleFeedProfile[]>(INITIAL_FEED_PROFILES);
+  const [profiles, setProfiles] = useState<SingleFeedProfile[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(isAuthenticated);
   const [ignoredIds, setIgnoredIds] = useState<Record<string, boolean>>({});
   const [sentInterests, setSentInterests] = useState<Record<string, boolean>>({});
   const [shortlistedIds, setShortlistedIds] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!shouldReopenDrawerRef.current) return undefined;
+      shouldReopenDrawerRef.current = false;
+      const timer = setTimeout(() => {
+        setIsDrawerOpen(true);
+      }, 60);
+      return () => clearTimeout(timer);
+    }, [])
+  );
+
+  const navigateFromDrawer = (route: string) => {
+    shouldReopenDrawerRef.current = true;
+    setIsDrawerOpen(false);
+    router.push(route as never);
+  };
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
-  const [unreadNotifications, setUnreadNotifications] = useState(3);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [filters, setFilters] = useState<FilterCriteria>({
     location: '',
     distance: 40,
@@ -267,12 +136,18 @@ export const HomeScreen: React.FC = () => {
   const fetchHomeData = useCallback(async () => {
     if (!isAuthenticated) return null;
     try {
-      const [discovered, sent, shortlist, notifSummary] = await Promise.all([
+      const [discovered, myProfile, sent, shortlist, ignored, notifSummary] = await Promise.all([
         profilesApi.discover(buildDiscoverParams(filters)),
+        profilesApi.getMyProfile().catch(() => null),
         matchesApi.getSentInterests().catch(() => []),
         matchesApi.getShortlist().catch(() => []),
+        matchesApi.getIgnored().catch(() => []),
         notificationsApi.list().catch(() => null),
       ]);
+
+      const resolvedMe =
+        myProfile || (useAuthStore.getState().user?.profile as BackendProfile | undefined) || null;
+      const currentDraft = useOnboardingDraftStore.getState().draft;
 
       const sentMap: Record<string, boolean> = {};
       sent.forEach(item => {
@@ -286,10 +161,19 @@ export const HomeScreen: React.FC = () => {
         shortlistMap[item.targetUserId] = true;
       });
 
+      const ignoredMap: Record<string, boolean> = {};
+      ignored.forEach(item => {
+        ignoredMap[item.targetUserId] = true;
+      });
+
       return {
-        nextProfiles: discovered.length > 0 ? discovered.map(mapProfileToFeed) : null,
+        nextProfiles: discovered.map((p, index) => {
+          const breakdown = evaluateCompatibility(p, resolvedMe, currentDraft, filters);
+          return mapProfileToFeed(p, index, breakdown.score);
+        }),
         sentMap,
         shortlistMap,
+        ignoredMap,
         unreadCount: notifSummary ? notifSummary.unreadCount : null,
       };
     } catch {
@@ -299,23 +183,40 @@ export const HomeScreen: React.FC = () => {
 
   const applyHomeData = useCallback((result: Awaited<ReturnType<typeof fetchHomeData>>) => {
     if (!result) return;
-    if (result.nextProfiles) setProfiles(result.nextProfiles);
+    setProfiles(result.nextProfiles);
     setSentInterests(result.sentMap);
     setShortlistedIds(result.shortlistMap);
+    setIgnoredIds(result.ignoredMap);
     if (result.unreadCount !== null) setUnreadNotifications(result.unreadCount);
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetchHomeData().then(result => {
-      if (active) {
-        applyHomeData(result);
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!isAuthenticated) {
+        setProfiles([]);
+        setIsLoading(false);
+        return;
       }
+
+      setIsLoading(true);
+      fetchHomeData()
+        .then(result => {
+          if (active) {
+            applyHomeData(result);
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setIsLoading(false);
+          }
+        });
     });
     return () => {
       active = false;
     };
-  }, [fetchHomeData, applyHomeData]);
+  }, [fetchHomeData, applyHomeData, isAuthenticated]);
 
   const visibleProfiles = useMemo(() => {
     const blockedSet = new Set(
@@ -364,6 +265,17 @@ export const HomeScreen: React.FC = () => {
     if (isLast && index > 0) {
       flatListRef.current?.scrollToIndex({ index: index - 1, animated: true });
     }
+    if (isAuthenticated && item.userId) {
+      matchesApi.ignoreUser(item.userId).catch(() => {});
+    }
+  };
+
+  const handleResetIgnored = async () => {
+    setIgnoredIds({});
+    if (isAuthenticated) {
+      await matchesApi.clearIgnored().catch(() => {});
+      await handleRefresh();
+    }
   };
 
   const handleShortlist = (item: SingleFeedProfile) => {
@@ -382,20 +294,60 @@ export const HomeScreen: React.FC = () => {
     }
   };
 
-  const handleMessage = async (item: SingleFeedProfile) => {
-    if (isAuthenticated && item.userId) {
-      try {
-        const conversations = await chatsApi.getConversations();
-        const existing = conversations.find(c => c.partner.id === item.userId);
-        if (existing) {
-          router.push(`/chat/${existing.id}` as never);
-          return;
-        }
-      } catch {
-        // Fallback below when offline
-      }
-    }
-    router.push(`/chat/${item.id}` as never);
+  const handleMessage = (item: SingleFeedProfile) => {
+    if (chatNavLockRef.current) return;
+    chatNavLockRef.current = true;
+    setTimeout(() => {
+      chatNavLockRef.current = false;
+    }, 800);
+
+    const avatarUri =
+      typeof item.imageSource === 'string'
+        ? item.imageSource
+        : typeof item.imageSource === 'object' &&
+            item.imageSource !== null &&
+            'uri' in item.imageSource &&
+            item.imageSource.uri
+          ? String(item.imageSource.uri)
+          : '';
+
+    router.push({
+      pathname: '/chat/[id]',
+      params: {
+        id: item.id,
+        partnerUserId: item.userId || '',
+        partnerName: item.name,
+        partnerAvatar: avatarUri,
+        isOnline: item.isOnline ? '1' : '0',
+      },
+    } as never);
+  };
+
+  const handleMatchBreakdown = (item: SingleFeedProfile) => {
+    if (chatNavLockRef.current) return;
+    chatNavLockRef.current = true;
+    setTimeout(() => {
+      chatNavLockRef.current = false;
+    }, 800);
+
+    const avatarUri =
+      typeof item.imageSource === 'string'
+        ? item.imageSource
+        : typeof item.imageSource === 'object' &&
+            item.imageSource !== null &&
+            'uri' in item.imageSource &&
+            item.imageSource.uri
+          ? String(item.imageSource.uri)
+          : '';
+
+    router.push({
+      pathname: '/match-breakdown/[id]',
+      params: {
+        id: item.id,
+        partnerName: item.name,
+        partnerAvatar: avatarUri,
+      },
+    } as never);
   };
 
   const bottomClearance = Math.max(insets.bottom, 12) + 84;
@@ -412,7 +364,6 @@ export const HomeScreen: React.FC = () => {
     <ScreenWrapper scrollable={false} style={styles.screenRoot}>
       <View style={styles.headerWrapper}>
         <HomeHeader
-          userName={userFirstName}
           avatarUri={userAvatarUri}
           hasUnreadNotifications={unreadNotifications > 0}
           onAvatarPress={() => setIsDrawerOpen(true)}
@@ -422,7 +373,9 @@ export const HomeScreen: React.FC = () => {
       </View>
 
       <View style={styles.feedWrapper} onLayout={handleFeedLayout}>
-        {feedHeight > 0 ? (
+        {isLoading ? (
+          <HomeFeedSkeleton bottomClearance={bottomClearance} />
+        ) : feedHeight > 0 ? (
           visibleProfiles.length === 0 ? (
             <View style={[styles.emptyContainer, { paddingBottom: bottomClearance }]}>
               <View
@@ -446,7 +399,10 @@ export const HomeScreen: React.FC = () => {
 
                 <View style={styles.emptyActions}>
                   {Object.keys(ignoredIds).length > 0 ? (
-                    <Pressable onPress={() => setIgnoredIds({})} style={styles.primaryEmptyBtn}>
+                    <Pressable
+                      onPress={() => void handleResetIgnored()}
+                      style={styles.primaryEmptyBtn}
+                    >
                       <Text style={styles.primaryEmptyBtnText}>Show Skipped Profiles</Text>
                     </Pressable>
                   ) : null}
@@ -514,9 +470,10 @@ export const HomeScreen: React.FC = () => {
                       isInterestSent={!!sentInterests[key]}
                       isShortlisted={!!shortlistedIds[key]}
                       onPressProfile={() => router.push(`/profile/${item.id}` as never)}
+                      onMatchPress={() => handleMatchBreakdown(item)}
                       onIgnorePress={() => handleIgnore(item, index)}
                       onShortlistPress={() => handleShortlist(item)}
-                      onMessagePress={() => void handleMessage(item)}
+                      onMessagePress={() => handleMessage(item)}
                       onInterestPress={() => void handleSendInterest(item)}
                     />
                   </View>
@@ -537,43 +494,16 @@ export const HomeScreen: React.FC = () => {
         activeRoute="home"
         unreadAlertsCount={unreadNotifications}
         onHomePress={() => setIsDrawerOpen(false)}
-        onMyProfilePress={() => {
-          setIsDrawerOpen(false);
-          router.push('/profile' as never);
-        }}
-        onUpgradePress={() => {
-          setIsDrawerOpen(false);
-          router.push('/plans' as never);
-        }}
+        onMyProfilePress={() => navigateFromDrawer('/profile')}
+        onUpgradePress={() => navigateFromDrawer('/plans')}
         onDarkModePress={handleToggleDarkMode}
-        onBlockedUsersPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/blocked-users' as never);
-        }}
-        onMutedUsersPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/muted-users' as never);
-        }}
-        onAlertsPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/notifications' as never);
-        }}
-        onPrivacyPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/privacy-security' as never);
-        }}
-        onSafetyCenterPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/safety-center' as never);
-        }}
-        onHelpPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/help-support' as never);
-        }}
-        onSettingsPress={() => {
-          setIsDrawerOpen(false);
-          router.push('/settings' as never);
-        }}
+        onBlockedUsersPress={() => navigateFromDrawer('/blocked-users')}
+        onMutedUsersPress={() => navigateFromDrawer('/muted-users')}
+        onAlertsPress={() => navigateFromDrawer('/notifications')}
+        onPrivacyPress={() => navigateFromDrawer('/privacy-security')}
+        onSafetyCenterPress={() => navigateFromDrawer('/safety-center')}
+        onHelpPress={() => navigateFromDrawer('/help-support')}
+        onSettingsPress={() => navigateFromDrawer('/settings')}
         onLogoutPress={handleLogout}
       />
 

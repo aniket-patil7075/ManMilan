@@ -31,6 +31,7 @@ export interface SingleFeedCardProps {
   isInterestSent: boolean;
   isShortlisted: boolean;
   onPressProfile: () => void;
+  onMatchPress?: () => void;
   onIgnorePress: () => void;
   onShortlistPress: () => void;
   onMessagePress: () => void;
@@ -62,6 +63,7 @@ export const SingleFeedCard: React.FC<SingleFeedCardProps> = ({
   isInterestSent,
   isShortlisted,
   onPressProfile,
+  onMatchPress,
   onIgnorePress,
   onShortlistPress,
   onMessagePress,
@@ -105,10 +107,20 @@ export const SingleFeedCard: React.FC<SingleFeedCardProps> = ({
         {/* Top Badges Row */}
         <View style={styles.topRow}>
           <View style={styles.topLeftGroup}>
-            <View style={styles.matchPill}>
+            <Pressable
+              onPress={e => {
+                e?.stopPropagation?.();
+                onMatchPress?.();
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${profile.matchPercentage}% match breakdown`}
+              style={({ pressed }) => [styles.matchPill, { opacity: pressed ? 0.85 : 1 }]}
+            >
               <Ionicons name="flame" size={13} color="#FFFFFF" />
               <Text style={styles.matchPillText}>{profile.matchPercentage}% Match</Text>
-            </View>
+              <Ionicons name="chevron-forward" size={12} color="#FFFFFF" />
+            </Pressable>
 
             {profile.isVerified ? (
               <View style={styles.verifiedPill}>

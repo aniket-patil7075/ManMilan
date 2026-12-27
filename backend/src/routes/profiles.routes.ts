@@ -47,6 +47,8 @@ const updateProfileSchema = z.object({
   preferredEducation: z.string().optional(),
   preferredDiet: z.string().optional(),
   preferredCities: z.array(z.string()).optional(),
+  showOnlineStatus: z.boolean().optional(),
+  isOnline: z.boolean().optional(),
 });
 
 function computeCompleteness(profile: Record<string, unknown>): number {
@@ -215,6 +217,46 @@ router.put(
       success: true,
       message: 'Profile updated successfully',
       data: updated,
+    });
+  }
+);
+
+const presenceSchema = z.object({
+  isOnline: z.boolean().optional(),
+  showOnlineStatus: z.boolean().optional(),
+});
+
+router.patch(
+  '/me/presence',
+  requireAuth,
+  validateBody(presenceSchema),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as z.infer<typeof presenceSchema>;
+
+    await Promise.all([
+      prisma.user.update({
+        where: { id: req.auth!.userId },
+        data: { lastActiveAt: new Date() },
+      }),
+      prisma.profile.updateMany({
+        where: { userId: req.auth!.userId },
+        data: {
+          ...(body.isOnline !== undefined ? { isOnline: body.isOnline } : {}),
+          ...(body.showOnlineStatus !== undefined
+            ? { showOnlineStatus: body.showOnlineStatus }
+            : {}),
+        },
+      }),
+    ]);
+
+    const updated = await prisma.profile.findUnique({
+      where: { userId: req.auth!.userId },
+      select: { isOnline: true, showOnlineStatus: true },
+    });
+
+    res.json({
+      success: true,
+      data: updated ?? { isOnline: Boolean(body.isOnline), showOnlineStatus: body.showOnlineStatus ?? true },
     });
   }
 );
@@ -468,23 +510,35 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
     });
   }
 
-  const blockRows = await prisma.report.findMany({
-    where: {
-      reason: 'BLOCKED_USER',
-      status: 'OPEN',
-      OR: [{ reporterId: req.auth!.userId }, { reportedUserId: req.auth!.userId }],
-    },
-    select: { reporterId: true, reportedUserId: true },
-  });
+  const includeIgnored = req.query.includeIgnored === 'true';
+
+  const [blockRows, ignoredRows] = await Promise.all([
+    prisma.report.findMany({
+      where: {
+        reason: 'BLOCKED_USER',
+        status: 'OPEN',
+        OR: [{ reporterId: req.auth!.userId }, { reportedUserId: req.auth!.userId }],
+      },
+      select: { reporterId: true, reportedUserId: true },
+    }),
+    includeIgnored
+      ? Promise.resolve([])
+      : prisma.ignoredProfile.findMany({
+          where: { userId: req.auth!.userId },
+          select: { targetUserId: true },
+        }),
+  ]);
+
   const blockedUserIds = Array.from(
     new Set(
       blockRows.flatMap(b => [b.reporterId, b.reportedUserId]).filter(uid => uid !== req.auth!.userId)
     )
   );
+  const ignoredUserIds = ignoredRows.map(item => item.targetUserId);
 
   const profiles = await prisma.profile.findMany({
     where: {
-      userId: { notIn: [req.auth!.userId, ...blockedUserIds] },
+      userId: { notIn: [req.auth!.userId, ...blockedUserIds, ...ignoredUserIds] },
       user: {
         isActive: true,
         isBanned: false,
@@ -537,7 +591,11 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
       }
       return true;
     })
-    .slice(0, 50);
+    .slice(0, 50)
+    .map(p => ({
+      ...p,
+      isOnline: Boolean(p.isOnline && p.showOnlineStatus),
+    }));
 
   res.json({ success: true, data: filtered });
 });
@@ -555,6 +613,7 @@ router.get('/stories', requireAuth, async (_req: AuthenticatedRequest, res: Resp
               displayName: true,
               avatarUrl: true,
               isOnline: true,
+              showOnlineStatus: true,
             },
           },
         },
@@ -564,7 +623,23 @@ router.get('/stories', requireAuth, async (_req: AuthenticatedRequest, res: Resp
     take: 30,
   });
 
-  res.json({ success: true, data: stories });
+  const formattedStories = stories.map(story => ({
+    ...story,
+    user: {
+      ...story.user,
+      profile: story.user.profile
+        ? {
+            displayName: story.user.profile.displayName,
+            avatarUrl: story.user.profile.avatarUrl,
+            isOnline: Boolean(
+              story.user.profile.isOnline && story.user.profile.showOnlineStatus
+            ),
+          }
+        : null,
+    },
+  }));
+
+  res.json({ success: true, data: formattedStories });
 });
 
 router.post(
@@ -636,7 +711,12 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res: Response)
     });
   }
 
-  res.json({ success: true, data: profile });
+  const visibleProfile =
+    profile.userId === req.auth!.userId
+      ? profile
+      : { ...profile, isOnline: Boolean(profile.isOnline && profile.showOnlineStatus) };
+
+  res.json({ success: true, data: visibleProfile });
 });
 
 export default router;

@@ -12,6 +12,10 @@ const sendMessageSchema = z.object({
   content: z.string().min(1).max(2000),
 });
 
+const ensureConversationSchema = z.object({
+  partnerUserId: z.string().min(1),
+});
+
 router.get('/conversations', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const userId = req.auth!.userId;
 
@@ -25,7 +29,13 @@ router.get('/conversations', requireAuth, async (req: AuthenticatedRequest, res:
           id: true,
           isVerified: true,
           profile: {
-            select: { displayName: true, avatarUrl: true, isOnline: true, occupation: true },
+            select: {
+              displayName: true,
+              avatarUrl: true,
+              isOnline: true,
+              showOnlineStatus: true,
+              occupation: true,
+            },
           },
         },
       },
@@ -34,7 +44,13 @@ router.get('/conversations', requireAuth, async (req: AuthenticatedRequest, res:
           id: true,
           isVerified: true,
           profile: {
-            select: { displayName: true, avatarUrl: true, isOnline: true, occupation: true },
+            select: {
+              displayName: true,
+              avatarUrl: true,
+              isOnline: true,
+              showOnlineStatus: true,
+              occupation: true,
+            },
           },
         },
       },
@@ -63,18 +79,144 @@ router.get('/conversations', requireAuth, async (req: AuthenticatedRequest, res:
 
   const formatted = conversations.map(conv => {
     const partner = conv.participantOneId === userId ? conv.participantTwo : conv.participantOne;
+    const isBlocked = blockedAnySet.has(partner.id);
+    const partnerVisibleOnline = Boolean(
+      !isBlocked && partner.profile?.isOnline && partner.profile?.showOnlineStatus
+    );
+
     return {
       id: conv.id,
       lastMessageAt: conv.lastMessageAt,
       lastMessage: conv.messages[0] || null,
-      partner,
+      partner: {
+        ...partner,
+        profile: partner.profile
+          ? {
+              displayName: partner.profile.displayName,
+              avatarUrl: partner.profile.avatarUrl,
+              isOnline: partnerVisibleOnline,
+              occupation: partner.profile.occupation,
+            }
+          : null,
+      },
       isBlockedByMe: blockedByMeSet.has(partner.id),
-      isBlocked: blockedAnySet.has(partner.id),
+      isBlocked,
     };
   });
 
   res.json({ success: true, data: formatted });
 });
+
+router.post(
+  '/conversations',
+  requireAuth,
+  validateBody(ensureConversationSchema),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.auth!.userId;
+    const { partnerUserId } = req.body as z.infer<typeof ensureConversationSchema>;
+
+    if (partnerUserId === userId) {
+      throw new ApiError(400, 'Cannot create a conversation with yourself');
+    }
+
+    const partnerUser = await prisma.user.findUnique({
+      where: { id: partnerUserId },
+      select: {
+        id: true,
+        isVerified: true,
+        profile: {
+          select: {
+            displayName: true,
+            avatarUrl: true,
+            isOnline: true,
+            showOnlineStatus: true,
+            occupation: true,
+          },
+        },
+      },
+    });
+
+    if (!partnerUser) {
+      throw new ApiError(404, 'User not found');
+    }
+
+    const [p1, p2] = [userId, partnerUserId].sort();
+    let conversation = await prisma.conversation.findUnique({
+      where: {
+        participantOneId_participantTwoId: {
+          participantOneId: p1,
+          participantTwoId: p2,
+        },
+      },
+      include: {
+        messages: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    const blockRows = await prisma.report.findMany({
+      where: {
+        reason: 'BLOCKED_USER',
+        status: 'OPEN',
+        OR: [
+          { reporterId: userId, reportedUserId: partnerUserId },
+          { reporterId: partnerUserId, reportedUserId: userId },
+        ],
+      },
+      select: { reporterId: true },
+    });
+
+    const isBlocked = blockRows.length > 0;
+    const isBlockedByMe = blockRows.some(b => b.reporterId === userId);
+
+    if (!conversation) {
+      if (isBlocked) {
+        throw new ApiError(403, 'Messaging is unavailable because a block is active');
+      }
+      conversation = await prisma.conversation.create({
+        data: {
+          participantOneId: p1,
+          participantTwoId: p2,
+        },
+        include: {
+          messages: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
+        },
+      });
+    }
+
+    const partnerVisibleOnline = Boolean(
+      !isBlocked && partnerUser.profile?.isOnline && partnerUser.profile?.showOnlineStatus
+    );
+
+    res.status(200).json({
+      success: true,
+      data: {
+        id: conversation.id,
+        lastMessageAt: conversation.lastMessageAt,
+        lastMessage: conversation.messages[0] || null,
+        partner: {
+          id: partnerUser.id,
+          isVerified: partnerUser.isVerified,
+          profile: partnerUser.profile
+            ? {
+                displayName: partnerUser.profile.displayName,
+                avatarUrl: partnerUser.profile.avatarUrl,
+                isOnline: partnerVisibleOnline,
+                occupation: partnerUser.profile.occupation,
+              }
+            : null,
+        },
+        isBlockedByMe,
+        isBlocked,
+      },
+    });
+  }
+);
 
 router.get(
   '/conversations/:id/messages',

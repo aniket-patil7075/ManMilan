@@ -199,10 +199,16 @@ router.post('/login', validateBody(loginSchema), async (req, res: Response) => {
     throw new ApiError(401, 'Invalid credentials');
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { lastActiveAt: new Date() },
-  });
+  await Promise.all([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { lastActiveAt: new Date() },
+    }),
+    prisma.profile.updateMany({
+      where: { userId: user.id },
+      data: { isOnline: true },
+    }),
+  ]);
 
   const tokens = await issueAuthSession(user.id, user.role);
 
@@ -253,15 +259,19 @@ router.post('/refresh', validateBody(refreshSchema), async (req, res: Response) 
 router.post('/logout', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const refreshToken = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : null;
 
-  if (refreshToken) {
-    await prisma.refreshToken.deleteMany({
-      where: { userId: req.auth!.userId, token: refreshToken },
-    });
-  } else {
-    await prisma.refreshToken.deleteMany({
+  await Promise.all([
+    refreshToken
+      ? prisma.refreshToken.deleteMany({
+          where: { userId: req.auth!.userId, token: refreshToken },
+        })
+      : prisma.refreshToken.deleteMany({
+          where: { userId: req.auth!.userId },
+        }),
+    prisma.profile.updateMany({
       where: { userId: req.auth!.userId },
-    });
-  }
+      data: { isOnline: false },
+    }),
+  ]);
 
   res.json({
     success: true,

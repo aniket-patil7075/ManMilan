@@ -1,105 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, FlatList, Linking, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
+import { InboxSkeleton } from '@/components/loaders/ScreenSkeletons';
 import { FilterModal } from '@/features/matches/components/FilterModal';
 import { FilterCriteria } from '@/features/matches/types';
 import { matchesAllCriteria } from '@/features/matches/utils/filterProfiles';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useBlockStore } from '@/store/useBlockStore';
-import { BackendInterest, chatsApi, matchesApi, profilesApi } from '@/services/api/manmilanApi';
+import { BackendInterest, matchesApi, profilesApi } from '@/services/api/manmilanApi';
 import { InboxHeader } from '../components/InboxHeader';
 import { InboxTabs } from '../components/InboxTabs';
 import { InboxProfileCard } from '../components/InboxProfileCard';
 import { InboxProfile, InboxTabType } from '../types';
-
-const INITIAL_INBOX_PROFILES: InboxProfile[] = [
-  {
-    id: '6',
-    name: 'Anshika',
-    profession: 'Software Engineer',
-    age: 25,
-    height: '5\'3"',
-    income: '3-4 Lakhs p.a',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[5] },
-    status: 'accepted',
-    isVerified: true,
-    phoneNumber: '+919876543210',
-  },
-  {
-    id: '7',
-    name: 'Vrinda',
-    profession: 'Software Engineer',
-    age: 25,
-    height: '5\'3"',
-    income: '3-4 Lakhs p.a',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[6] },
-    status: 'accepted',
-    isVerified: false,
-    phoneNumber: '+919876543211',
-  },
-  {
-    id: '8',
-    name: 'Ishani',
-    profession: 'Software Engineer',
-    age: 25,
-    height: '5\'3"',
-    income: '3-4 Lakhs p.a',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[7] },
-    status: 'accepted',
-    isVerified: true,
-    phoneNumber: '+919876543212',
-  },
-  {
-    id: '1',
-    name: 'Shanaya',
-    profession: 'Software Engineer',
-    age: 25,
-    height: '5\'3"',
-    income: '3-4 Lakhs p.a',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: { uri: USER_PROFILE_PHOTOS[0] },
-    status: 'accepted',
-    isVerified: true,
-    phoneNumber: '+919876543213',
-  },
-  {
-    id: '5',
-    name: 'Aditi Juneja',
-    profession: 'Software Engineer',
-    age: 25,
-    height: '5\'3"',
-    income: '3-4 Lakhs p.a',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: require('@/assets/images/match-aditi-juneja.jpg'),
-    status: 'sent',
-    isVerified: true,
-  },
-  {
-    id: '9',
-    name: 'Isha Gupta',
-    profession: 'Software Engineer',
-    age: 25,
-    height: '5\'3"',
-    income: '3-4 Lakhs p.a',
-    location: 'New Delhi, IN',
-    languages: 'Hindi, English',
-    imageSource: require('@/assets/images/match-isha-gupta.jpg'),
-    status: 'received',
-    isVerified: true,
-  },
-];
 
 export const InboxScreen: React.FC = () => {
   const router = useRouter();
@@ -108,9 +24,11 @@ export const InboxScreen: React.FC = () => {
   const blockedUsers = useBlockStore(state => state.blockedUsers);
   const blockUser = useBlockStore(state => state.blockUser);
   const [activeTab, setActiveTab] = useState<InboxTabType>('accepted');
-  const [profiles, setProfiles] = useState<InboxProfile[]>(INITIAL_INBOX_PROFILES);
+  const [profiles, setProfiles] = useState<InboxProfile[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(isAuthenticated);
   const [refreshing, setRefreshing] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const chatNavLockRef = useRef(false);
   const [filters, setFilters] = useState<FilterCriteria>({
     location: '',
     distance: 40,
@@ -202,7 +120,7 @@ export const InboxScreen: React.FC = () => {
         if (res) mapped.push(res);
       });
 
-      return mapped.length > 0 ? mapped : null;
+      return mapped;
     } catch {
       return null;
     }
@@ -210,22 +128,38 @@ export const InboxScreen: React.FC = () => {
 
   const loadInbox = useCallback(async () => {
     const mapped = await fetchInbox();
-    if (mapped) {
+    if (mapped !== null) {
       setProfiles(mapped);
     }
   }, [fetchInbox]);
 
   useEffect(() => {
     let active = true;
-    fetchInbox().then(mapped => {
-      if (active && mapped) {
-        setProfiles(mapped);
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!isAuthenticated) {
+        setProfiles([]);
+        setIsLoading(false);
+        return;
       }
+
+      setIsLoading(true);
+      fetchInbox()
+        .then(mapped => {
+          if (active && mapped !== null) {
+            setProfiles(mapped);
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setIsLoading(false);
+          }
+        });
     });
     return () => {
       active = false;
     };
-  }, [fetchInbox]);
+  }, [fetchInbox, isAuthenticated]);
 
   const visibleProfiles = useMemo(() => {
     const blockedSet = new Set(
@@ -258,20 +192,32 @@ export const InboxScreen: React.FC = () => {
     setRefreshing(false);
   };
 
-  const handleSendMessage = async (item: InboxProfile) => {
-    if (isAuthenticated && item.userId) {
-      try {
-        const conversations = await chatsApi.getConversations();
-        const existing = conversations.find(c => c.partner.id === item.userId);
-        if (existing) {
-          router.push(`/chat/${existing.id}` as never);
-          return;
-        }
-      } catch {
-        // Fallback below when offline
-      }
-    }
-    router.push(`/chat/${item.id}` as never);
+  const handleSendMessage = (item: InboxProfile) => {
+    if (chatNavLockRef.current) return;
+    chatNavLockRef.current = true;
+    setTimeout(() => {
+      chatNavLockRef.current = false;
+    }, 800);
+
+    const avatarUri =
+      typeof item.imageSource === 'string'
+        ? item.imageSource
+        : typeof item.imageSource === 'object' &&
+            item.imageSource !== null &&
+            'uri' in item.imageSource &&
+            item.imageSource.uri
+          ? String(item.imageSource.uri)
+          : '';
+
+    router.push({
+      pathname: '/chat/[id]',
+      params: {
+        id: item.id,
+        partnerUserId: item.userId || '',
+        partnerName: item.name,
+        partnerAvatar: avatarUri,
+      },
+    } as never);
   };
 
   const handleCall = (name: string, phone?: string) => {
@@ -415,35 +361,39 @@ export const InboxScreen: React.FC = () => {
       <InboxTabs activeTab={activeTab} onSelectTab={setActiveTab} counts={tabCounts} />
 
       {/* Profiles List */}
-      <FlatList
-        data={tabProfiles}
-        keyExtractor={item => `${item.status}-${item.interestId || item.id}`}
-        renderItem={({ item }) => (
-          <InboxProfileCard
-            profile={item}
-            onSendMessage={() => void handleSendMessage(item)}
-            onCallPress={() => handleCall(item.name, item.phoneNumber)}
-            onMorePress={() => handleMorePress(item)}
-            onAccept={() => handleAcceptRequest(item)}
-            onDecline={() => handleDeclineRequest(item)}
-            onWithdraw={() => handleWithdrawRequest(item)}
-            onPress={() => router.push(`/profile/${item.id}` as never)}
-          />
-        )}
-        showsVerticalScrollIndicator={false}
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingBottom: Math.max(insets.bottom, 12) + 84 },
-        ]}
-        ListEmptyComponent={
-          <EmptyState
-            title={`No ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Requests`}
-            description={`You currently have no requests in the ${activeTab} category.`}
-          />
-        }
-      />
+      {isLoading ? (
+        <InboxSkeleton />
+      ) : (
+        <FlatList
+          data={tabProfiles}
+          keyExtractor={item => `${item.status}-${item.interestId || item.id}`}
+          renderItem={({ item }) => (
+            <InboxProfileCard
+              profile={item}
+              onSendMessage={() => handleSendMessage(item)}
+              onCallPress={() => handleCall(item.name, item.phoneNumber)}
+              onMorePress={() => handleMorePress(item)}
+              onAccept={() => handleAcceptRequest(item)}
+              onDecline={() => handleDeclineRequest(item)}
+              onWithdraw={() => handleWithdrawRequest(item)}
+              onPress={() => router.push(`/profile/${item.id}` as never)}
+            />
+          )}
+          showsVerticalScrollIndicator={false}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom, 12) + 84 },
+          ]}
+          ListEmptyComponent={
+            <EmptyState
+              title={`No ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Requests`}
+              description={`You currently have no requests in the ${activeTab} category.`}
+            />
+          }
+        />
+      )}
 
       {/* Filter Modal */}
       <FilterModal

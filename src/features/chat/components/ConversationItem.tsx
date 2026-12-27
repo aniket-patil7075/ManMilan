@@ -18,7 +18,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   showDivider = true,
 }) => {
   const { colors, isDark } = useTheme();
-  const { name, avatarSource, lastMessage, timestamp, unreadCount } = conversation;
+  const { name, avatarSource, lastMessage, timestamp, unreadCount, isOnline } = conversation;
   const hasUnread = !!unreadCount && unreadCount > 0;
 
   return (
@@ -31,8 +31,13 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
         accessibilityLabel={`Chat with ${name}, last message: ${lastMessage}`}
         style={({ pressed }) => [styles.container, { opacity: pressed ? 0.75 : 1 }]}
       >
-        {/* Avatar */}
-        <Image source={avatarSource} style={styles.avatar} contentFit="cover" transition={200} />
+        {/* Avatar + Active Online Dot */}
+        <View style={styles.avatarWrapper}>
+          <Image source={avatarSource} style={styles.avatar} contentFit="cover" transition={200} />
+          {isOnline ? (
+            <View style={[styles.onlineDot, { borderColor: colors.background }]} />
+          ) : null}
+        </View>
 
         {/* Conversation details */}
         <View style={styles.contentContainer}>
@@ -73,11 +78,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
   },
+  avatarWrapper: {
+    position: 'relative',
+  },
   avatar: {
     width: 54,
     height: 54,
     borderRadius: 27,
     backgroundColor: '#F3F4F6',
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: 1,
+    right: 1,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#10B981',
+    borderWidth: 2.5,
   },
   contentContainer: {
     flex: 1,

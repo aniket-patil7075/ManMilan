@@ -1,13 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -18,6 +10,7 @@ import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { profilesApi } from '@/services/api/manmilanApi';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
+import { InlineButtonSkeleton } from '@/components/loaders/SkeletonLoader';
 import { CustomTextInput } from '@/components/inputs/CustomTextInput';
 import { CustomSelectField } from '@/components/inputs/CustomSelectField';
 import { useOnboardingDraftStore } from '../store/useOnboardingDraftStore';
@@ -433,7 +426,7 @@ export const EditProfileScreen: React.FC = () => {
             style={({ pressed }) => [styles.headerSaveBtn, { opacity: pressed ? 0.75 : 1 }]}
           >
             {isSaving ? (
-              <ActivityIndicator size="small" color="#FD4C82" />
+              <InlineButtonSkeleton tone="accent" />
             ) : (
               <Text style={styles.headerSaveText}>Save</Text>
             )}
@@ -451,7 +444,7 @@ export const EditProfileScreen: React.FC = () => {
               />
               {isUploadingPhoto && (
                 <View style={styles.uploadOverlay}>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <InlineButtonSkeleton tone="onPrimary" />
                 </View>
               )}
             </View>
@@ -853,7 +846,7 @@ export const EditProfileScreen: React.FC = () => {
           ]}
         >
           {isSaving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <InlineButtonSkeleton tone="onPrimary" />
           ) : (
             <>
               <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />

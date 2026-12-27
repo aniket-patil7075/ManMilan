@@ -8,12 +8,14 @@ export interface Conversation {
   lastMessage: string;
   timestamp: string;
   unreadCount?: number;
+  isOnline?: boolean;
 }
 
 export interface ChatMessage {
   id: string;
   text: string;
   time: string;
+  createdAt?: string;
   isSender: boolean;
   replyTo?: {
     sender: string;

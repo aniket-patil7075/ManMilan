@@ -5,6 +5,8 @@ import { useRouter } from 'expo-router';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { useTheme } from '@/theme';
 import { asyncStorage } from '@/services/storage/asyncStorage';
+import { profilesApi } from '@/services/api/manmilanApi';
+import { useAuthStore } from '@/store/useAuthStore';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 
 interface PrivacySettingsState {
@@ -26,6 +28,7 @@ const DEFAULT_PRIVACY: PrivacySettingsState = {
 export const PrivacySecurityScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const [prefs, setPrefs] = useState<PrivacySettingsState>(DEFAULT_PRIVACY);
 
   useEffect(() => {
@@ -38,10 +41,22 @@ export const PrivacySecurityScreen: React.FC = () => {
         }
       })
       .catch(() => {});
+
+    if (isAuthenticated) {
+      profilesApi
+        .getMyProfile()
+        .then(profile => {
+          if (active && typeof profile.showOnlineStatus === 'boolean') {
+            setPrefs(prev => ({ ...prev, showOnlineStatus: profile.showOnlineStatus! }));
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const updatePref = async <K extends keyof PrivacySettingsState>(
     key: K,
@@ -56,6 +71,9 @@ export const PrivacySecurityScreen: React.FC = () => {
     await asyncStorage
       .setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, { ...existing, ...next })
       .catch(() => {});
+    if (key === 'showOnlineStatus' && isAuthenticated) {
+      profilesApi.updatePresence({ showOnlineStatus: Boolean(value) }).catch(() => {});
+    }
   };
 
   const handleBack = () => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,11 +9,15 @@ import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useBlockStore } from '@/store/useBlockStore';
-import { matchesApi, profilesApi, reportsApi } from '@/services/api/manmilanApi';
+import { BackendProfile, matchesApi, profilesApi, reportsApi } from '@/services/api/manmilanApi';
+import { evaluateCompatibility } from '@/features/matches/utils/compatibility';
+import { useOnboardingDraftStore } from '../store/useOnboardingDraftStore';
 import { PartnerProfileHero } from '../components/PartnerProfileHero';
 import { ProfileSectionHeader } from '../components/ProfileSectionHeader';
 import { ProfileDetailRow } from '../components/ProfileDetailRow';
 import { InterestChip } from '../components/InterestChip';
+import { EmptyState } from '@/components/common/EmptyState';
+import { UserProfileSkeleton } from '@/components/loaders/ScreenSkeletons';
 
 export interface InterestTag {
   id: string;
@@ -30,6 +34,10 @@ export interface PartnerProfileData {
   location: string;
   distance: string;
   matchScore: number;
+  matchedCount: number;
+  notMatchedCount: number;
+  totalCount: number;
+  sharedInterestsCount: number;
   isOnline: boolean;
   isVerified: boolean;
   image: ImageSource | number | string;
@@ -41,385 +49,11 @@ export interface PartnerProfileData {
   icebreakers: string[];
 }
 
-const PARTNER_PROFILES: Record<string, PartnerProfileData> = {
-  default: {
-    id: '1',
-    name: 'Shanaya',
-    age: 28,
-    occupation: 'Software Developer',
-    location: 'New Delhi, India',
-    distance: '4 km away',
-    matchScore: 98,
-    isOnline: true,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[0] },
-    photos: USER_PROFILE_PHOTOS.map(url => ({ uri: url })),
-    about:
-      "I'm Shanaya and I'm a web developer. I have bachelor's degree in engineering also I'm curious, and I enjoy things that challenges me to learn something new.",
-    interests: [
-      { id: '1', label: 'Music', backgroundColor: '#FFEBEB' },
-      { id: '2', label: 'Travelling', backgroundColor: '#E0F2FE' },
-      { id: '3', label: 'Shopping', backgroundColor: '#FEF9C3' },
-      { id: '4', label: 'Designing', backgroundColor: '#E0F2FE' },
-      { id: '5', label: 'Movies', backgroundColor: '#FEF9C3' },
-      { id: '6', label: 'Dancing', backgroundColor: '#FFEBEB' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Shanaya Gupta' },
-      { label: 'D.O.B', value: '14 August, 1995 (28 Years)' },
-      { label: 'Height', value: '5\' 5" (165 Cms)' },
-      { label: 'City', value: 'New Delhi, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Lead UI/UX & Web Developer' },
-      { label: 'Degree', value: "Bachelor's in Computer Science" },
-      { label: 'University', value: 'Delhi Technological University' },
-    ],
-    icebreakers: [
-      "🎶 What's your all-time favorite playlist?",
-      '✈️ Which weekend destination is on your bucket list?',
-      '☕ Coffee or cozy evening chai person?',
-    ],
-  },
-  '1': {
-    id: '1',
-    name: 'Shanaya',
-    age: 28,
-    occupation: 'Software Developer',
-    location: 'New Delhi, India',
-    distance: '4 km away',
-    matchScore: 98,
-    isOnline: true,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[0] },
-    photos: USER_PROFILE_PHOTOS.map(url => ({ uri: url })),
-    about:
-      "I'm Shanaya and I'm a web developer. I have bachelor's degree in engineering also I'm curious, and I enjoy things that challenges me to learn something new.",
-    interests: [
-      { id: '1', label: 'Music', backgroundColor: '#FFEBEB' },
-      { id: '2', label: 'Travelling', backgroundColor: '#E0F2FE' },
-      { id: '3', label: 'Shopping', backgroundColor: '#FEF9C3' },
-      { id: '4', label: 'Designing', backgroundColor: '#E0F2FE' },
-      { id: '5', label: 'Movies', backgroundColor: '#FEF9C3' },
-      { id: '6', label: 'Dancing', backgroundColor: '#FFEBEB' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Shanaya Gupta' },
-      { label: 'D.O.B', value: '14 August, 1995 (28 Years)' },
-      { label: 'Height', value: '5\' 5" (165 Cms)' },
-      { label: 'City', value: 'New Delhi, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Lead UI/UX & Web Developer' },
-      { label: 'Degree', value: "Bachelor's in Computer Science" },
-      { label: 'University', value: 'Delhi Technological University' },
-    ],
-    icebreakers: [
-      "🎶 What's your all-time favorite playlist?",
-      '✈️ Which weekend destination is on your bucket list?',
-      '☕ Coffee or cozy evening chai person?',
-    ],
-  },
-  '2': {
-    id: '2',
-    name: 'Aditi',
-    age: 27,
-    occupation: 'Software Developer',
-    location: 'New Delhi, India',
-    distance: '3 km away',
-    matchScore: 96,
-    isOnline: true,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[1] },
-    photos: [
-      { uri: USER_PROFILE_PHOTOS[1] },
-      { uri: USER_PROFILE_PHOTOS[2] },
-      { uri: USER_PROFILE_PHOTOS[3] },
-    ],
-    about:
-      "Hi, I'm Aditi! Passionate about technology, travel, and creative design. Looking for someone genuine and fun-loving.",
-    interests: [
-      { id: '1', label: 'Music', backgroundColor: '#FFEBEB' },
-      { id: '2', label: 'Travelling', backgroundColor: '#E0F2FE' },
-      { id: '3', label: 'Photography', backgroundColor: '#FEF9C3' },
-      { id: '4', label: 'Designing', backgroundColor: '#E0F2FE' },
-      { id: '5', label: 'Reading', backgroundColor: '#FEF9C3' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Aditi Juneja' },
-      { label: 'D.O.B', value: '22 October, 1996 (27 Years)' },
-      { label: 'Height', value: '5\' 4" (162 Cms)' },
-      { label: 'City', value: 'New Delhi, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Software Developer' },
-      { label: 'Degree', value: 'B.Tech in Information Tech' },
-      { label: 'University', value: 'Guru Gobind Singh Indraprastha Univ' },
-    ],
-    icebreakers: [
-      '📸 What was the last photo you took that made you smile?',
-      '🎒 Favorite weekend getaway spot?',
-      '☕ Work-from-cafe or quiet desk setup?',
-    ],
-  },
-  '3': {
-    id: '3',
-    name: 'Isha',
-    age: 27,
-    occupation: 'Architect & Designer',
-    location: 'Gurugram, India',
-    distance: '7 km away',
-    matchScore: 92,
-    isOnline: false,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[2] },
-    photos: [
-      { uri: USER_PROFILE_PHOTOS[2] },
-      { uri: USER_PROFILE_PHOTOS[4] },
-      { uri: USER_PROFILE_PHOTOS[0] },
-    ],
-    about:
-      'Architect with an eye for detail and love for spontaneous adventures, modern art, and cozy cafe conversations.',
-    interests: [
-      { id: '1', label: 'Architecture', backgroundColor: '#E0F2FE' },
-      { id: '2', label: 'Travelling', backgroundColor: '#FFEBEB' },
-      { id: '3', label: 'Music', backgroundColor: '#FEF9C3' },
-      { id: '4', label: 'Cooking', backgroundColor: '#FFEBEB' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Isha Gupta' },
-      { label: 'D.O.B', value: '18 December, 1996 (27 Years)' },
-      { label: 'Height', value: '5\' 6" (168 Cms)' },
-      { label: 'City', value: 'Gurugram, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Lead Architect' },
-      { label: 'Degree', value: 'B.Arch' },
-      { label: 'University', value: 'School of Planning and Architecture' },
-    ],
-    icebreakers: [
-      '🏛️ Favorite architectural monument in the world?',
-      '🍝 What is your signature home-cooked dish?',
-      '🏖️ Beach retreat or misty mountain villa?',
-    ],
-  },
-  '4': {
-    id: '4',
-    name: 'Ananya',
-    age: 27,
-    occupation: 'Software Engineer',
-    location: 'New Delhi, India',
-    distance: '5 km away',
-    matchScore: 95,
-    isOnline: true,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[3] },
-    photos: [
-      { uri: USER_PROFILE_PHOTOS[3] },
-      { uri: USER_PROFILE_PHOTOS[5] },
-      { uri: USER_PROFILE_PHOTOS[6] },
-    ],
-    about:
-      'Based in New Delhi, working in tech. Enjoy weekends with music, coffee, indie cinema, and discovering hidden city gems.',
-    interests: [
-      { id: '1', label: 'Coffee', backgroundColor: '#FEF9C3' },
-      { id: '2', label: 'Travelling', backgroundColor: '#E0F2FE' },
-      { id: '3', label: 'Music', backgroundColor: '#FFEBEB' },
-      { id: '4', label: 'Art', backgroundColor: '#E0F2FE' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Ananya Sharma' },
-      { label: 'D.O.B', value: '09 May, 1996 (27 Years)' },
-      { label: 'Height', value: '5\' 3" (160 Cms)' },
-      { label: 'City', value: 'New Delhi, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Senior Software Engineer' },
-      { label: 'Degree', value: 'B.Tech in CS' },
-      { label: 'University', value: 'Delhi University' },
-    ],
-    icebreakers: [
-      '☕ Best cafe in Delhi you always recommend?',
-      '🎬 Top movie that you can rewatch anytime?',
-      '🎧 What song is currently on repeat for you?',
-    ],
-  },
-  '5': {
-    id: '5',
-    name: 'Aarushi',
-    age: 27,
-    occupation: 'Data Scientist',
-    location: 'South Delhi, India',
-    distance: '6 km away',
-    matchScore: 91,
-    isOnline: false,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[4] },
-    photos: [{ uri: USER_PROFILE_PHOTOS[4] }, { uri: USER_PROFILE_PHOTOS[7] }],
-    about:
-      'Explorer, data scientist, and book lover. Looking for meaningful conversations, intellectual curiosity, and lifelong partnership.',
-    interests: [
-      { id: '1', label: 'Reading', backgroundColor: '#FEF9C3' },
-      { id: '2', label: 'Travelling', backgroundColor: '#E0F2FE' },
-      { id: '3', label: 'Music', backgroundColor: '#FFEBEB' },
-      { id: '4', label: 'Fitness', backgroundColor: '#E0F2FE' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Aarushi Verma' },
-      { label: 'D.O.B', value: '11 January, 1997 (27 Years)' },
-      { label: 'Height', value: '5\' 4" (163 Cms)' },
-      { label: 'City', value: 'South Delhi, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Data Scientist' },
-      { label: 'Degree', value: 'M.Sc. in Statistics' },
-      { label: 'University', value: 'Indian Statistical Institute' },
-    ],
-    icebreakers: [
-      '📚 A book that changed the way you think?',
-      '🏋️ Morning workout person or night runner?',
-      '✨ What is your favorite weekend routine?',
-    ],
-  },
-  '6': {
-    id: '6',
-    name: 'Anshika',
-    age: 26,
-    occupation: 'Product Designer',
-    location: 'Noida, India',
-    distance: '10 km away',
-    matchScore: 94,
-    isOnline: true,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[5] },
-    photos: [{ uri: USER_PROFILE_PHOTOS[5] }, { uri: USER_PROFILE_PHOTOS[1] }],
-    about:
-      'Passionate product designer living in Delhi NCR. Believer in positivity, fitness, creative design, and delicious home-cooked meals.',
-    interests: [
-      { id: '1', label: 'Fitness', backgroundColor: '#E0F2FE' },
-      { id: '2', label: 'Music', backgroundColor: '#FFEBEB' },
-      { id: '3', label: 'Travel', backgroundColor: '#FEF9C3' },
-      { id: '4', label: 'UI Design', backgroundColor: '#E0F2FE' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Anshika Kapoor' },
-      { label: 'D.O.B', value: '15 March, 1998 (26 Years)' },
-      { label: 'Height', value: '5\' 5" (165 Cms)' },
-      { label: 'City', value: 'Noida, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Product Designer' },
-      { label: 'Degree', value: 'B.Des in Interaction Design' },
-      { label: 'University', value: 'National Institute of Design' },
-    ],
-    icebreakers: [
-      '🎨 What inspires your design creativity most?',
-      '🧘 Early morning meditation or high-energy workouts?',
-      '✈️ Mountains or oceans for your next holiday?',
-    ],
-  },
-  '7': {
-    id: '7',
-    name: 'Vrinda',
-    age: 28,
-    occupation: 'Fashion Consultant',
-    location: 'New Delhi, India',
-    distance: '8 km away',
-    matchScore: 89,
-    isOnline: true,
-    isVerified: false,
-    image: { uri: USER_PROFILE_PHOTOS[6] },
-    photos: [{ uri: USER_PROFILE_PHOTOS[6] }, { uri: USER_PROFILE_PHOTOS[3] }],
-    about:
-      'Creative soul with a keen fashion eye. Enjoys cultural events, classical music, art exhibitions, and long peaceful road trips.',
-    interests: [
-      { id: '1', label: 'Art', backgroundColor: '#E0F2FE' },
-      { id: '2', label: 'Music', backgroundColor: '#FFEBEB' },
-      { id: '3', label: 'Photography', backgroundColor: '#FEF9C3' },
-      { id: '4', label: 'Fashion', backgroundColor: '#FFEBEB' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Vrinda Singhal' },
-      { label: 'D.O.B', value: '02 June, 1996 (28 Years)' },
-      { label: 'Height', value: '5\' 4" (162 Cms)' },
-      { label: 'City', value: 'New Delhi, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Fashion Stylist & Consultant' },
-      { label: 'Degree', value: 'B.A. in Fashion Communication' },
-      { label: 'University', value: 'NIFT New Delhi' },
-    ],
-    icebreakers: [
-      '👗 Vintage thrift fashion or modern minimalism?',
-      '🎨 Best museum or art exhibition you visited recently?',
-      '🚗 Long scenic drive or cozy evening reading?',
-    ],
-  },
-  '8': {
-    id: '8',
-    name: 'Ishani',
-    age: 27,
-    occupation: 'Financial Analyst',
-    location: 'Connaught Place, New Delhi',
-    distance: '4 km away',
-    matchScore: 93,
-    isOnline: false,
-    isVerified: true,
-    image: { uri: USER_PROFILE_PHOTOS[7] },
-    photos: [{ uri: USER_PROFILE_PHOTOS[7] }, { uri: USER_PROFILE_PHOTOS[2] }],
-    about:
-      'Finance professional with an adventurous spirit. Nature lover, hiker, and coffee enthusiast looking for someone genuine to share life with.',
-    interests: [
-      { id: '1', label: 'Nature', backgroundColor: '#E0F2FE' },
-      { id: '2', label: 'Coffee', backgroundColor: '#FEF9C3' },
-      { id: '3', label: 'Hiking', backgroundColor: '#FFEBEB' },
-      { id: '4', label: 'Finance', backgroundColor: '#E0F2FE' },
-    ],
-    personalDetails: [
-      { label: 'Full Name', value: 'Ishani Roy' },
-      { label: 'D.O.B', value: '30 November, 1996 (27 Years)' },
-      { label: 'Height', value: '5\' 5" (166 Cms)' },
-      { label: 'City', value: 'New Delhi, India' },
-      { label: 'Preferences', value: 'Never Married' },
-      { label: 'Diet', value: 'Vegetarian' },
-      { label: 'Religion', value: 'Hindu' },
-    ],
-    careerDetails: [
-      { label: 'Position', value: 'Senior Financial Analyst' },
-      { label: 'Degree', value: 'MBA in Finance' },
-      { label: 'University', value: 'Faculty of Management Studies (FMS)' },
-    ],
-    icebreakers: [
-      '🏔️ Most memorable trek or nature trail you have done?',
-      '☕ Pour-over coffee or classic espresso?',
-      '📈 What hobby helps you disconnect from numbers?',
-    ],
-  },
-};
+const DEFAULT_ICEBREAKERS: string[] = [
+  "🎶 What's your all-time favorite playlist?",
+  '✈️ Which weekend destination is on your bucket list?',
+  '☕ Coffee or cozy evening chai person?',
+];
 
 export const UserProfileScreen: React.FC = () => {
   const router = useRouter();
@@ -429,82 +63,104 @@ export const UserProfileScreen: React.FC = () => {
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const blockUser = useBlockStore(state => state.blockUser);
 
-  const fallbackProfile =
-    id && PARTNER_PROFILES[id] ? PARTNER_PROFILES[id] : PARTNER_PROFILES.default;
   const [remoteState, setRemoteState] = useState<{
     id: string;
-    profile: PartnerProfileData;
+    profile: PartnerProfileData | null;
     peerUserId: string | null;
   } | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(Boolean(isAuthenticated && id));
   const [isLiked, setIsLiked] = useState(false);
+  const chatNavLockRef = useRef(false);
 
-  const profile =
-    remoteState && id && remoteState.id === id ? remoteState.profile : fallbackProfile;
+  const profile = remoteState && id && remoteState.id === id ? remoteState.profile : null;
   const peerUserId = remoteState && id && remoteState.id === id ? remoteState.peerUserId : null;
 
   useEffect(() => {
-    if (!isAuthenticated || !id) return;
     let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!isAuthenticated || !id) {
+        setIsLoading(false);
+        return;
+      }
+      setIsLoading(true);
 
-    profilesApi
-      .getProfileById(id)
-      .then(remote => {
-        if (!active) return;
-        const primaryPhoto = remote.avatarUrl || USER_PROFILE_PHOTOS[0];
-        const gallery =
-          remote.photos && remote.photos.length > 0
-            ? remote.photos.map(ph => ({ uri: ph.url }))
-            : [{ uri: primaryPhoto }];
+      Promise.all([
+        profilesApi.getProfileById(id),
+        profilesApi.getMyProfile().catch(() => null),
+        profilesApi.getMyFilters().catch(() => null),
+      ])
+        .then(([remote, me, savedFilters]) => {
+          if (!active) return;
+          const resolvedMe =
+            me || (useAuthStore.getState().user?.profile as BackendProfile | undefined) || null;
+          const currentDraft = useOnboardingDraftStore.getState().draft;
+          const breakdown = evaluateCompatibility(remote, resolvedMe, currentDraft, savedFilters);
+          const primaryPhoto = remote.avatarUrl || USER_PROFILE_PHOTOS[0];
+          const gallery =
+            remote.photos && remote.photos.length > 0
+              ? remote.photos.map(ph => ({ uri: ph.url }))
+              : [{ uri: primaryPhoto }];
 
-        setRemoteState({
-          id,
-          peerUserId: remote.userId,
-          profile: {
-            id: remote.id,
-            name: remote.displayName || remote.fullName,
-            age: remote.age ?? 26,
-            occupation: remote.occupation || 'Professional',
-            location: remote.currentCity || 'India',
-            distance: remote.workLocation ? `${remote.workLocation}` : 'Nearby',
-            matchScore: Math.max(85, Math.min(99, remote.completenessScore || 95)),
-            isOnline: remote.isOnline,
-            isVerified: Boolean(remote.user?.isVerified),
-            image: { uri: primaryPhoto },
-            photos: gallery,
-            about:
-              remote.bio ||
-              `Hi, I'm ${remote.displayName || remote.fullName}. Looking for a genuine partner who shares similar family and life values.`,
-            interests: (remote.interests || []).map((tag, idx) => ({
-              id: String(idx + 1),
-              label: tag,
-              backgroundColor: idx % 3 === 0 ? '#FFEBEB' : idx % 3 === 1 ? '#E0F2FE' : '#FEF9C3',
-            })),
-            personalDetails: [
-              { label: 'Full Name', value: remote.fullName },
-              { label: 'D.O.B', value: remote.dateOfBirth || `${remote.age ?? 26} Years` },
-              { label: 'Height', value: remote.height || '5\' 5"' },
-              { label: 'City', value: remote.currentCity || 'India' },
-              { label: 'Preferences', value: remote.maritalStatus || 'Never Married' },
-              { label: 'Diet', value: remote.diet || 'Vegetarian' },
-              { label: 'Religion', value: remote.religion || 'Hindu' },
-            ],
-            careerDetails: [
-              { label: 'Position', value: remote.occupation || 'Professional' },
-              { label: 'Degree', value: remote.highestDegree || 'Graduate' },
-              { label: 'University', value: remote.college || 'University Graduate' },
-            ],
-            icebreakers: fallbackProfile.icebreakers,
-          },
+          setRemoteState({
+            id,
+            peerUserId: remote.userId,
+            profile: {
+              id: remote.id,
+              name: remote.displayName || remote.fullName,
+              age: remote.age ?? 26,
+              occupation: remote.occupation || 'Professional',
+              location: remote.currentCity || 'India',
+              distance: remote.workLocation ? `${remote.workLocation}` : 'Nearby',
+              matchScore: breakdown.score,
+              matchedCount: breakdown.matchedCount,
+              notMatchedCount: breakdown.notMatchedCount,
+              totalCount: breakdown.totalCount,
+              sharedInterestsCount: breakdown.sharedInterests.length,
+              isOnline: remote.isOnline,
+              isVerified: Boolean(remote.user?.isVerified),
+              image: { uri: primaryPhoto },
+              photos: gallery,
+              about:
+                remote.bio ||
+                `Hi, I'm ${remote.displayName || remote.fullName}. Looking for a genuine partner who shares similar family and life values.`,
+              interests: (remote.interests || []).map((tag, idx) => ({
+                id: String(idx + 1),
+                label: tag,
+                backgroundColor: idx % 3 === 0 ? '#FFEBEB' : idx % 3 === 1 ? '#E0F2FE' : '#FEF9C3',
+              })),
+              personalDetails: [
+                { label: 'Full Name', value: remote.fullName },
+                { label: 'D.O.B', value: remote.dateOfBirth || `${remote.age ?? 26} Years` },
+                { label: 'Height', value: remote.height || '5\' 5"' },
+                { label: 'City', value: remote.currentCity || 'India' },
+                { label: 'Preferences', value: remote.maritalStatus || 'Never Married' },
+                { label: 'Diet', value: remote.diet || 'Vegetarian' },
+                { label: 'Religion', value: remote.religion || 'Hindu' },
+              ],
+              careerDetails: [
+                { label: 'Position', value: remote.occupation || 'Professional' },
+                { label: 'Degree', value: remote.highestDegree || 'Graduate' },
+                { label: 'University', value: remote.college || 'University Graduate' },
+              ],
+              icebreakers: DEFAULT_ICEBREAKERS,
+            },
+          });
+        })
+        .catch(() => {
+          if (active) {
+            setRemoteState({ id, peerUserId: null, profile: null });
+          }
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
         });
-      })
-      .catch(() => {
-        // Keep demo profile if id is mock-only or offline
-      });
+    });
 
     return () => {
       active = false;
     };
-  }, [id, isAuthenticated, fallbackProfile]);
+  }, [id, isAuthenticated]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -514,11 +170,68 @@ export const UserProfileScreen: React.FC = () => {
     }
   };
 
+  const openChatWithProfile = () => {
+    if (!profile || chatNavLockRef.current) return;
+    chatNavLockRef.current = true;
+    setTimeout(() => {
+      chatNavLockRef.current = false;
+    }, 800);
+
+    const avatarUri =
+      typeof profile.image === 'string'
+        ? profile.image
+        : typeof profile.image === 'object' &&
+            profile.image !== null &&
+            'uri' in profile.image &&
+            profile.image.uri
+          ? String(profile.image.uri)
+          : '';
+
+    router.push({
+      pathname: '/chat/[id]',
+      params: {
+        id: profile.id,
+        partnerUserId: peerUserId || '',
+        partnerName: profile.name,
+        partnerAvatar: avatarUri,
+        isOnline: profile.isOnline ? '1' : '0',
+      },
+    } as never);
+  };
+
+  const handleOpenBreakdown = () => {
+    if (!profile || chatNavLockRef.current) return;
+    chatNavLockRef.current = true;
+    setTimeout(() => {
+      chatNavLockRef.current = false;
+    }, 800);
+
+    const avatarUri =
+      typeof profile.image === 'string'
+        ? profile.image
+        : typeof profile.image === 'object' &&
+            profile.image !== null &&
+            'uri' in profile.image &&
+            profile.image.uri
+          ? String(profile.image.uri)
+          : '';
+
+    router.push({
+      pathname: '/match-breakdown/[id]',
+      params: {
+        id: profile.id,
+        partnerName: profile.name,
+        partnerAvatar: avatarUri,
+      },
+    } as never);
+  };
+
   const handleSendMessage = () => {
-    router.push(`/chat/${profile.id}` as never);
+    openChatWithProfile();
   };
 
   const handleVoiceCall = () => {
+    if (!profile) return;
     Alert.alert('Voice Call', `Start a voice call with ${profile.name}?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -529,6 +242,7 @@ export const UserProfileScreen: React.FC = () => {
   };
 
   const handleVideoCall = () => {
+    if (!profile) return;
     Alert.alert('Video Call', `Start a video call with ${profile.name}?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -539,6 +253,7 @@ export const UserProfileScreen: React.FC = () => {
   };
 
   const handleToggleLike = () => {
+    if (!profile) return;
     const nextLiked = !isLiked;
     setIsLiked(nextLiked);
     if (isAuthenticated && peerUserId) {
@@ -553,6 +268,7 @@ export const UserProfileScreen: React.FC = () => {
   };
 
   const handleShare = () => {
+    if (!profile) return;
     Alert.alert('Share Profile', `Share ${profile.name}'s profile link with friends?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -563,6 +279,7 @@ export const UserProfileScreen: React.FC = () => {
   };
 
   const handleMoreOptions = () => {
+    if (!profile) return;
     const confirmBlock = () => {
       Alert.alert(
         `Block ${profile.name}?`,
@@ -617,14 +334,46 @@ export const UserProfileScreen: React.FC = () => {
   };
 
   const handleSelectIcebreaker = (starter: string) => {
+    if (!profile) return;
     Alert.alert('Send Icebreaker', `Send this to ${profile.name}?\n\n"${starter}"`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Send in Chat',
-        onPress: () => router.push(`/chat/${profile.id}` as never),
+        onPress: openChatWithProfile,
       },
     ]);
   };
+
+  if (isLoading) {
+    return (
+      <View style={[styles.root, { backgroundColor: colors.background }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <UserProfileSkeleton />
+      </View>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <View style={[styles.root, styles.centerState, { backgroundColor: colors.background }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <EmptyState
+          iconName="person-outline"
+          title="Profile Unavailable"
+          description="This profile could not be loaded right now. Please try again later."
+        />
+        <Pressable
+          onPress={handleBack}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={styles.fallbackBackButton}
+        >
+          <Ionicons name="arrow-back" size={18} color="#FFFFFF" />
+          <Text style={styles.fallbackBackText}>Go Back</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -684,12 +433,16 @@ export const UserProfileScreen: React.FC = () => {
           </View>
 
           {/* 3. Creative Compatibility Highlights Card */}
-          <View
-            style={[
+          <Pressable
+            onPress={handleOpenBreakdown}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${profile.matchScore}% match breakdown`}
+            style={({ pressed }) => [
               styles.compatibilityCard,
               {
                 backgroundColor: isDark ? colors.background : '#FFF1F5',
                 borderColor: isDark ? colors.borderSubtle : '#FCE7F3',
+                opacity: pressed ? 0.88 : 1,
               },
             ]}
           >
@@ -698,9 +451,10 @@ export const UserProfileScreen: React.FC = () => {
                 <Ionicons name="flame" size={15} color="#FFFFFF" />
                 <Text style={styles.matchScoreText}>{profile.matchScore}% Compatibility</Text>
               </View>
-              <Text style={[styles.compatibilitySub, { color: colors.textSecondary }]}>
-                Matched on values & habits
-              </Text>
+              <View style={styles.breakdownLinkRow}>
+                <Text style={styles.breakdownLinkText}>See breakdown</Text>
+                <Ionicons name="chevron-forward" size={13} color="#FD4C82" />
+              </View>
             </View>
 
             <View style={styles.matchHighlightsGrid}>
@@ -710,9 +464,9 @@ export const UserProfileScreen: React.FC = () => {
                   { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF' },
                 ]}
               >
-                <Ionicons name="sparkles" size={13} color="#FD4C82" />
+                <Ionicons name="checkmark-circle" size={13} color="#10B981" />
                 <Text style={[styles.highlightChipText, { color: colors.text }]}>
-                  High Lifestyle Alignment
+                  {profile.matchedCount} of {profile.totalCount} Matched
                 </Text>
               </View>
               <View
@@ -721,9 +475,15 @@ export const UserProfileScreen: React.FC = () => {
                   { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF' },
                 ]}
               >
-                <Ionicons name="leaf" size={13} color="#10B981" />
+                <Ionicons
+                  name={profile.notMatchedCount > 0 ? 'close-circle' : 'sparkles'}
+                  size={13}
+                  color={profile.notMatchedCount > 0 ? '#EF4444' : '#10B981'}
+                />
                 <Text style={[styles.highlightChipText, { color: colors.text }]}>
-                  Vegetarian Diet Match
+                  {profile.notMatchedCount > 0
+                    ? `${profile.notMatchedCount} Not Matched`
+                    : 'Full Alignment'}
                 </Text>
               </View>
               <View
@@ -734,11 +494,11 @@ export const UserProfileScreen: React.FC = () => {
               >
                 <Ionicons name="heart" size={13} color="#FD4C82" />
                 <Text style={[styles.highlightChipText, { color: colors.text }]}>
-                  Common Interests ({profile.interests.length})
+                  Shared Interests ({profile.sharedInterestsCount})
                 </Text>
               </View>
             </View>
-          </View>
+          </Pressable>
 
           {/* 4. About Section */}
           <View style={styles.section}>
@@ -961,6 +721,16 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '400',
   },
+  breakdownLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  breakdownLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FD4C82',
+  },
   matchHighlightsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1060,5 +830,25 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14.5,
     fontWeight: '700',
+  },
+  centerState: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  fallbackBackButton: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FD4C82',
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 22,
+  },
+  fallbackBackText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

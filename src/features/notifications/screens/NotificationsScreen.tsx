@@ -3,6 +3,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { SafeAreaContainer } from '@/components/common/SafeAreaContainer';
+import { EmptyState } from '@/components/common/EmptyState';
+import { NotificationsSkeleton } from '@/components/loaders/ScreenSkeletons';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -12,144 +14,90 @@ import { NotificationSectionHeader } from '../components/NotificationSectionHead
 import { NotificationItem } from '../components/NotificationItem';
 import { NotificationItemData, NotificationSectionData } from '../types';
 
-const NOTIFICATION_SECTIONS: NotificationSectionData[] = [
-  {
-    id: 'recent',
-    title: 'Recent',
-    items: [
-      {
-        id: '1',
-        name: 'Shanaya Gupta',
-        message: 'Shanaya Gupta recently viewed\nyour profile',
-        timestamp: 'Now',
-        avatar: { uri: USER_PROFILE_PHOTOS[0] },
-        type: 'view',
-        targetRoute: '/profile/1',
-      },
-      {
-        id: '2',
-        name: 'Anshika',
-        message: 'Anshika had sent you an interest\nShe is waiting for your response',
-        timestamp: '5 Min',
-        avatar: { uri: USER_PROFILE_PHOTOS[5] },
-        type: 'interest',
-        targetRoute: '/(tabs)/inbox',
-      },
-      {
-        id: '3',
-        name: 'Ishani',
-        message: 'Ishani & 2 others have shortlisted\nyour profile know more about them',
-        timestamp: '10 Min',
-        avatar: { uri: USER_PROFILE_PHOTOS[7] },
-        type: 'shortlist',
-        targetRoute: '/(tabs)/matches',
-      },
-    ],
-  },
-  {
-    id: 'earlier',
-    title: 'Earlier',
-    items: [
-      {
-        id: '4',
-        name: 'Manasvi Goyal',
-        message: 'Manasvi Goyal recently viewed your\nprofile',
-        timestamp: '4 PM',
-        avatar: { uri: USER_PROFILE_PHOTOS[1] },
-        type: 'view',
-        targetRoute: '/profile/1',
-      },
-      {
-        id: '5',
-        name: 'Vrinda',
-        message: 'Vrinda had sent you an interest\nShe is waiting for your response',
-        timestamp: '3 PM',
-        avatar: { uri: USER_PROFILE_PHOTOS[6] },
-        type: 'interest',
-        targetRoute: '/(tabs)/inbox',
-      },
-      {
-        id: '6',
-        name: 'Isha',
-        message: 'Isha & 2 others have shortlisted\nyour profile know more about them',
-        timestamp: '1 PM',
-        avatar: { uri: USER_PROFILE_PHOTOS[2] },
-        type: 'shortlist',
-        targetRoute: '/(tabs)/matches',
-      },
-    ],
-  },
-];
-
 export const NotificationsScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
-  const [sections, setSections] = useState<NotificationSectionData[]>(NOTIFICATION_SECTIONS);
+  const [sections, setSections] = useState<NotificationSectionData[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(isAuthenticated);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!isAuthenticated) {
+        setSections([]);
+        setIsLoading(false);
+        return;
+      }
 
-    notificationsApi
-      .list()
-      .then(({ items }) => {
-        if (items.length === 0) return;
+      setIsLoading(true);
 
-        const now = Date.now();
-        const recent: NotificationItemData[] = [];
-        const earlier: NotificationItemData[] = [];
+      notificationsApi
+        .list()
+        .then(({ items }) => {
+          if (!active) return;
+          const now = Date.now();
+          const recent: NotificationItemData[] = [];
+          const earlier: NotificationItemData[] = [];
 
-        items.forEach((n, idx) => {
-          const ageHours = (now - new Date(n.createdAt).getTime()) / (1000 * 60 * 60);
-          const mappedType =
-            n.type === 'INTEREST_RECEIVED' || n.type === 'INTEREST_ACCEPTED'
-              ? 'interest'
-              : n.type === 'MESSAGE'
-                ? 'shortlist'
-                : 'view';
+          items.forEach((n, idx) => {
+            const ageHours = (now - new Date(n.createdAt).getTime()) / (1000 * 60 * 60);
+            const mappedType =
+              n.type === 'INTEREST_RECEIVED' || n.type === 'INTEREST_ACCEPTED'
+                ? 'interest'
+                : n.type === 'MESSAGE'
+                  ? 'shortlist'
+                  : 'view';
 
-          const targetRoute =
-            n.type === 'MESSAGE'
-              ? '/(tabs)/chats'
-              : n.type === 'INTEREST_RECEIVED' || n.type === 'INTEREST_ACCEPTED'
-                ? '/(tabs)/inbox'
-                : '/(tabs)/matches';
+            const targetRoute =
+              n.type === 'MESSAGE'
+                ? '/(tabs)/chats'
+                : n.type === 'INTEREST_RECEIVED' || n.type === 'INTEREST_ACCEPTED'
+                  ? '/(tabs)/inbox'
+                  : '/(tabs)/matches';
 
-          const item: NotificationItemData = {
-            id: n.id,
-            name: n.title,
-            message: `${n.title}\n${n.body}`,
-            timestamp: new Date(n.createdAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-            avatar: { uri: USER_PROFILE_PHOTOS[idx % USER_PROFILE_PHOTOS.length] },
-            type: mappedType,
-            targetRoute,
-            read: n.isRead,
-          };
+            const item: NotificationItemData = {
+              id: n.id,
+              name: n.title,
+              message: `${n.title}\n${n.body}`,
+              timestamp: new Date(n.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+              avatar: { uri: USER_PROFILE_PHOTOS[idx % USER_PROFILE_PHOTOS.length] },
+              type: mappedType,
+              targetRoute,
+              read: n.isRead,
+            };
 
-          if (ageHours < 24) {
-            recent.push(item);
-          } else {
-            earlier.push(item);
+            if (ageHours < 24) {
+              recent.push(item);
+            } else {
+              earlier.push(item);
+            }
+          });
+
+          const nextSections: NotificationSectionData[] = [];
+          if (recent.length > 0) {
+            nextSections.push({ id: 'recent', title: 'Recent', items: recent });
           }
-        });
-
-        const nextSections: NotificationSectionData[] = [];
-        if (recent.length > 0) {
-          nextSections.push({ id: 'recent', title: 'Recent', items: recent });
-        }
-        if (earlier.length > 0) {
-          nextSections.push({ id: 'earlier', title: 'Earlier', items: earlier });
-        }
-        if (nextSections.length > 0) {
+          if (earlier.length > 0) {
+            nextSections.push({ id: 'earlier', title: 'Earlier', items: earlier });
+          }
           setSections(nextSections);
-        }
-      })
-      .catch(() => {
-        // Keep demo alerts if offline
-      });
+        })
+        .catch(() => {
+          // Keep current alerts on transient network errors
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
+    });
+
+    return () => {
+      active = false;
+    };
   }, [isAuthenticated]);
 
   const handleBack = () => {
@@ -177,24 +125,34 @@ export const NotificationsScreen: React.FC = () => {
       <NotificationsHeader onBackPress={handleBack} />
 
       {/* Notifications Grouped List */}
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        style={{ backgroundColor: colors.background }}
-      >
-        {sections.map((section, index) => (
-          <View
-            key={section.id}
-            style={[styles.sectionBlock, index > 0 && styles.subsequentSection]}
-          >
-            <NotificationSectionHeader title={section.title} />
+      {isLoading ? (
+        <NotificationsSkeleton />
+      ) : sections.length === 0 ? (
+        <EmptyState
+          iconName="notifications-off-outline"
+          title="No Alerts Yet"
+          description="When members view your profile, shortlist you, or send an interest, you will see updates here."
+        />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+          style={{ backgroundColor: colors.background }}
+        >
+          {sections.map((section, index) => (
+            <View
+              key={section.id}
+              style={[styles.sectionBlock, index > 0 && styles.subsequentSection]}
+            >
+              <NotificationSectionHeader title={section.title} />
 
-            {section.items.map(item => (
-              <NotificationItem key={item.id} notification={item} onPress={handleItemPress} />
-            ))}
-          </View>
-        ))}
-      </ScrollView>
+              {section.items.map(item => (
+                <NotificationItem key={item.id} notification={item} onPress={handleItemPress} />
+              ))}
+            </View>
+          ))}
+        </ScrollView>
+      )}
     </SafeAreaContainer>
   );
 };

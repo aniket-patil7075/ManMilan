@@ -1,15 +1,7 @@
 import React from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleProp,
-  StyleSheet,
-  Text,
-  TextStyle,
-  View,
-  ViewStyle,
-} from 'react-native';
+import { Pressable, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
 import { useTheme } from '@/theme';
+import { InlineButtonSkeleton } from '@/components/loaders/SkeletonLoader';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -174,7 +166,9 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variantStyles.loaderColor} size="small" />
+        <InlineButtonSkeleton
+          tone={variant === 'outline' || variant === 'ghost' ? 'accent' : 'onPrimary'}
+        />
       ) : (
         <View style={styles.contentRow}>
           {leftIcon ? <View style={{ marginRight: spacing.sm }}>{leftIcon}</View> : null}

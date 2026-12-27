@@ -1,9 +1,13 @@
 import React, { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { QueryProvider } from '@/services/api/queryClient';
+import { profilesApi } from '@/services/api/manmilanApi';
 import { notificationService } from '@/services/notifications';
+import { asyncStorage } from '@/services/storage/asyncStorage';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useBlockStore } from '@/store/useBlockStore';
@@ -70,6 +74,30 @@ export default function RootLayout() {
   }, [isAuthenticated, syncBlockedFromBackend, syncMutedFromBackend, syncPlanFromBackend]);
 
   useEffect(() => {
+    if (!isAuthenticated) return undefined;
+
+    asyncStorage
+      .getItem<{ showOnlineStatus?: boolean }>(STORAGE_KEYS.SETTINGS_PREFERENCES)
+      .then(saved => {
+        const showOnlineStatus = saved?.showOnlineStatus ?? true;
+        return profilesApi.updatePresence({ isOnline: true, showOnlineStatus });
+      })
+      .catch(() => {});
+
+    const subscription = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') {
+        profilesApi.updatePresence({ isOnline: true }).catch(() => {});
+      } else if (nextState === 'background' || nextState === 'inactive') {
+        profilesApi.updatePresence({ isOnline: false }).catch(() => {});
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [isAuthenticated]);
+
+  useEffect(() => {
     return notificationService.subscribeToNotificationTaps(path => {
       router.push(path as never);
     });
@@ -102,6 +130,7 @@ export default function RootLayout() {
           <Stack.Screen name="shortlisted" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="profile" />
+          <Stack.Screen name="match-breakdown/[id]" />
         </Stack>
       </QueryProvider>
     </SafeAreaProvider>

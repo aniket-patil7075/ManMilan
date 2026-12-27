@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, FlatList, Platform, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { EmptyState } from '@/components/common/EmptyState';
+import { ChatsSkeleton } from '@/components/loaders/ScreenSkeletons';
 import { SearchBar } from '@/features/home/components/SearchBar';
 import { USER_PROFILE_PHOTOS } from '@/constants';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -11,54 +12,6 @@ import { chatsApi } from '@/services/api/manmilanApi';
 import { ChatsHeader } from '../components/ChatsHeader';
 import { ConversationItem } from '../components/ConversationItem';
 import { Conversation } from '../types';
-
-const INITIAL_CONVERSATIONS: Conversation[] = [
-  {
-    id: '1',
-    name: 'Shanaya',
-    avatarSource: { uri: USER_PROFILE_PHOTOS[0] },
-    lastMessage: 'Of course! Let’s meet.',
-    timestamp: 'Now',
-    unreadCount: 1,
-  },
-  {
-    id: '2',
-    name: 'Anshika',
-    avatarSource: { uri: USER_PROFILE_PHOTOS[5] },
-    lastMessage: 'Hey! I am great and you?',
-    timestamp: '5 Min',
-    unreadCount: 3,
-  },
-  {
-    id: '3',
-    name: 'Ishani',
-    avatarSource: { uri: USER_PROFILE_PHOTOS[7] },
-    lastMessage: 'Btw Are you free on Sunday?',
-    timestamp: '10 Min',
-    unreadCount: 2,
-  },
-  {
-    id: '4',
-    name: 'Manasvi',
-    avatarSource: { uri: USER_PROFILE_PHOTOS[1] },
-    lastMessage: 'Sure! We can catch up later.',
-    timestamp: '9:08 AM',
-  },
-  {
-    id: '5',
-    name: 'Vrinda',
-    avatarSource: { uri: USER_PROFILE_PHOTOS[6] },
-    lastMessage: 'Maria Stanton sent you an image',
-    timestamp: 'Yesterday',
-  },
-  {
-    id: '6',
-    name: 'Isha',
-    avatarSource: { uri: USER_PROFILE_PHOTOS[2] },
-    lastMessage: 'Hello! How are you?',
-    timestamp: 'Nov 5',
-  },
-];
 
 export const ChatsScreen: React.FC = () => {
   const router = useRouter();
@@ -69,14 +22,15 @@ export const ChatsScreen: React.FC = () => {
   const markChatDeleted = useChatActionsStore(state => state.markChatDeleted);
   const markChatCleared = useChatActionsStore(state => state.markChatCleared);
   const [searchQuery, setSearchQuery] = useState('');
-  const [conversations, setConversations] = useState<Conversation[]>(INITIAL_CONVERSATIONS);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(isAuthenticated);
   const [refreshing, setRefreshing] = useState(false);
+  const chatNavLockRef = useRef(false);
 
   const fetchConversations = useCallback(async (): Promise<Conversation[] | null> => {
-    if (!isAuthenticated) return null;
+    if (!isAuthenticated) return [];
     try {
       const list = await chatsApi.getConversations();
-      if (list.length === 0) return null;
       return list.map((conv, idx) => {
         const partnerName = conv.partner.profile?.displayName || 'Match';
         const last = conv.lastMessage;
@@ -98,6 +52,7 @@ export const ChatsScreen: React.FC = () => {
             minute: '2-digit',
           }),
           unreadCount: isUnread ? 1 : undefined,
+          isOnline: Boolean(!conv.isBlocked && conv.partner.profile?.isOnline),
         };
       });
     } catch {
@@ -115,15 +70,36 @@ export const ChatsScreen: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    fetchConversations().then(next => {
-      if (active && next) {
-        setConversations(next);
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!isAuthenticated) {
+        setConversations([]);
+        setIsLoading(false);
+        return;
       }
+
+      setIsLoading(true);
+      fetchConversations()
+        .then(next => {
+          if (active && next) {
+            setConversations(next);
+          }
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
     });
     return () => {
       active = false;
     };
-  }, [fetchConversations]);
+  }, [fetchConversations, isAuthenticated]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthenticated) return;
+      void loadConversations();
+    }, [isAuthenticated, loadConversations])
+  );
 
   const filteredConversations = useMemo(() => {
     const visible = conversations
@@ -151,6 +127,12 @@ export const ChatsScreen: React.FC = () => {
   };
 
   const handleConversationPress = (conversation: Conversation) => {
+    if (chatNavLockRef.current) return;
+    chatNavLockRef.current = true;
+    setTimeout(() => {
+      chatNavLockRef.current = false;
+    }, 800);
+
     // Mark as read
     setConversations(prev =>
       prev.map(c => (c.id === conversation.id ? { ...c, unreadCount: undefined } : c))
@@ -158,7 +140,27 @@ export const ChatsScreen: React.FC = () => {
     if (isAuthenticated) {
       chatsApi.markRead(conversation.id).catch(() => {});
     }
-    router.push(`/chat/${conversation.id}` as never);
+
+    const avatarUri =
+      typeof conversation.avatarSource === 'string'
+        ? conversation.avatarSource
+        : typeof conversation.avatarSource === 'object' &&
+            conversation.avatarSource !== null &&
+            'uri' in conversation.avatarSource &&
+            conversation.avatarSource.uri
+          ? String(conversation.avatarSource.uri)
+          : '';
+
+    router.push({
+      pathname: '/chat/[id]',
+      params: {
+        id: conversation.id,
+        partnerUserId: conversation.partnerUserId || '',
+        partnerName: conversation.name,
+        partnerAvatar: avatarUri,
+        isOnline: conversation.isOnline ? '1' : '0',
+      },
+    } as never);
   };
 
   const handleClearChat = (conversation: Conversation) => {
@@ -247,28 +249,36 @@ export const ChatsScreen: React.FC = () => {
       </View>
 
       {/* Conversations List */}
-      <FlatList
-        data={filteredConversations}
-        keyExtractor={item => item.id}
-        renderItem={({ item, index }) => (
-          <ConversationItem
-            conversation={item}
-            onPress={() => handleConversationPress(item)}
-            onLongPress={() => handleConversationLongPress(item)}
-            showDivider={index < filteredConversations.length - 1}
-          />
-        )}
-        showsVerticalScrollIndicator={false}
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={
-          <EmptyState
-            title="No Conversations"
-            description={`No messages found matching "${searchQuery}".`}
-          />
-        }
-      />
+      {isLoading ? (
+        <ChatsSkeleton />
+      ) : (
+        <FlatList
+          data={filteredConversations}
+          keyExtractor={item => item.id}
+          renderItem={({ item, index }) => (
+            <ConversationItem
+              conversation={item}
+              onPress={() => handleConversationPress(item)}
+              onLongPress={() => handleConversationLongPress(item)}
+              showDivider={index < filteredConversations.length - 1}
+            />
+          )}
+          showsVerticalScrollIndicator={false}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={
+            <EmptyState
+              title="No Conversations"
+              description={
+                searchQuery.trim()
+                  ? `No messages found matching "${searchQuery}".`
+                  : 'Your conversations will appear here once you match and start chatting.'
+              }
+            />
+          }
+        />
+      )}
     </ScreenWrapper>
   );
 };

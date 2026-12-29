@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Bell, Send } from 'lucide-react';
 import { adminApi } from '@/lib/api';
+import { BrandSpinner } from '@/components/PageLoaders';
 
 export default function BroadcastNotificationsPage() {
   const [title, setTitle] = useState('');
@@ -90,10 +91,10 @@ export default function BroadcastNotificationsPage() {
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FD4C82] hover:bg-[#E8396E] text-white text-sm font-semibold shadow-sm shadow-[#FD4C82]/25 transition disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FD4C82] hover:bg-[#E8396E] text-white text-sm font-semibold shadow-sm shadow-[#FD4C82]/25 transition disabled:opacity-75"
           >
-            <Send size={16} />
-            <span>{loading ? 'Sending...' : 'Send Broadcast'}</span>
+            {loading ? <BrandSpinner size="sm" tone="white" /> : <Send size={16} />}
+            <span>Send Broadcast</span>
           </button>
         </form>
       </div>

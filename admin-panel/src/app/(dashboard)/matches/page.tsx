@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, BadgeCheck, HeartHandshake } from 'lucide-react';
 import { adminApi, AdminMatchItem } from '@/lib/api';
+import { MatchesGridSkeleton } from '@/components/PageLoaders';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'ACCEPTED', 'DECLINED'] as const;
 
@@ -62,9 +63,7 @@ export default function MatchesActivityPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {loading ? (
-          <div className="col-span-full py-12 text-center text-slate-400 text-sm">
-            Loading matchmaking activity...
-          </div>
+          <MatchesGridSkeleton cards={6} />
         ) : matches.length === 0 ? (
           <div className="col-span-full py-12 text-center rounded-2xl bg-white dark:bg-[#16151A] border border-slate-200 dark:border-white/10 text-slate-400 text-sm">
             No interest requests found for this filter.

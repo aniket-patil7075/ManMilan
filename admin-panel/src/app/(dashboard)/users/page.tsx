@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { adminApi, AdminUserSummary } from '@/lib/api';
+import { UsersTableSkeleton } from '@/components/PageLoaders';
 
 const FILTERS = [
   { id: 'all', label: 'All Members' },
@@ -140,11 +141,7 @@ export default function UsersManagementPage() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/10 text-sm">
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    Loading members...
-                  </td>
-                </tr>
+                <UsersTableSkeleton rows={6} />
               ) : users.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">

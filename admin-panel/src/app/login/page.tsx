@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Heart, Lock, Mail } from 'lucide-react';
 import { adminApi } from '@/lib/api';
+import { BrandSpinner } from '@/components/PageLoaders';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -91,9 +92,10 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 rounded-xl bg-[#FD4C82] hover:bg-[#E8396E] text-white font-semibold text-sm shadow-lg shadow-[#FD4C82]/25 transition disabled:opacity-60"
+            className="w-full py-3.5 rounded-xl bg-[#FD4C82] hover:bg-[#E8396E] text-white font-semibold text-sm shadow-lg shadow-[#FD4C82]/25 transition disabled:opacity-75 inline-flex items-center justify-center gap-2"
           >
-            {loading ? 'Signing in...' : 'Sign In to Dashboard'}
+            {loading ? <BrandSpinner size="sm" tone="white" /> : null}
+            <span>Sign In to Dashboard</span>
           </button>
         </form>
 

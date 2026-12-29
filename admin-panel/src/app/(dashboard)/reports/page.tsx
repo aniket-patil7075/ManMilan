@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Ban, CheckCircle, ShieldAlert, XCircle } from 'lucide-react';
 import { adminApi, AdminReportItem } from '@/lib/api';
+import { QueueListSkeleton } from '@/components/PageLoaders';
 
 const REPORT_TABS = ['ALL', 'OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED'] as const;
 
@@ -85,7 +86,7 @@ export default function SafetyReportsPage() {
 
       <div className="space-y-4">
         {loading ? (
-          <div className="py-12 text-center text-slate-400 text-sm">Loading reports...</div>
+          <QueueListSkeleton cards={4} />
         ) : reports.length === 0 ? (
           <div className="py-12 text-center rounded-2xl bg-white dark:bg-[#16151A] border border-slate-200 dark:border-white/10 text-slate-400 text-sm">
             No safety reports in this queue.

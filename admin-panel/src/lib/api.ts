@@ -49,17 +49,58 @@ export interface AdminUserSummary {
   } | null;
 }
 
+export type DashboardRange = '7d' | '30d' | '90d';
+
+export interface DashboardActivityPoint {
+  label: string;
+  isoDate: string;
+  signups: number;
+  matches: number;
+  messages: number;
+  revenue: number;
+}
+
 export interface DashboardMetricsResponse {
+  range: DashboardRange;
   metrics: {
     totalUsers: number;
     verifiedUsers: number;
     pendingVerification: number;
     bannedUsers: number;
+    activeLast24h: number;
+    onlineNow: number;
     totalInterests: number;
     acceptedMatches: number;
+    pendingInterests: number;
+    matchAcceptanceRate: number;
     openReports: number;
+    openSupportTickets: number;
     totalMessages: number;
+    paidSubscribers: number;
+    totalRevenue: number;
+    periodRevenue: number;
+    newUsersInPeriod: number;
+    newMatchesInPeriod: number;
+    newMessagesInPeriod: number;
+    avgCompletenessScore: number;
   };
+  activitySeries: DashboardActivityPoint[];
+  planBreakdown: { tier: string; count: number }[];
+  matchFunnel: {
+    sent: number;
+    pending: number;
+    accepted: number;
+    closed: number;
+  };
+  moderationStats: {
+    openReports: number;
+    reviewingReports: number;
+    resolvedReports: number;
+    openSupportTickets: number;
+    inProgressSupportTickets: number;
+    resolvedSupportTickets: number;
+  };
+  topCities: { city: string; count: number }[];
   profilesByGender: { gender: string; count: number }[];
   recentUsers: AdminUserSummary[];
 }
@@ -208,8 +249,9 @@ export const adminApi = {
     return data;
   },
 
-  getDashboard() {
-    return request<DashboardMetricsResponse>('/api/v1/admin/dashboard');
+  getDashboard(range: DashboardRange = '30d') {
+    const params = new URLSearchParams({ range });
+    return request<DashboardMetricsResponse>(`/api/v1/admin/dashboard?${params.toString()}`);
   },
 
   getUsers(search = '', filter = 'all') {

@@ -310,4 +310,61 @@ router.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) 
   });
 });
 
+router.patch('/deactivate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.auth!.userId;
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { isActive: false },
+    }),
+    prisma.profile.updateMany({
+      where: { userId },
+      data: { isOnline: false },
+    }),
+    prisma.refreshToken.deleteMany({
+      where: { userId },
+    }),
+    prisma.deviceToken.updateMany({
+      where: { userId },
+      data: { isActive: false },
+    }),
+  ]);
+
+  res.json({
+    success: true,
+    message: 'Account deactivated successfully',
+  });
+});
+
+router.delete('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.auth!.userId;
+
+  const existingUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true },
+  });
+
+  if (!existingUser) {
+    throw new ApiError(404, 'Account not found');
+  }
+
+  await prisma.$transaction([
+    prisma.refreshToken.deleteMany({
+      where: { userId },
+    }),
+    prisma.deviceToken.deleteMany({
+      where: { userId },
+    }),
+    prisma.user.delete({
+      where: { id: userId },
+    }),
+  ]);
+
+  res.json({
+    success: true,
+    message: 'Account permanently deleted',
+  });
+});
+
 export default router;

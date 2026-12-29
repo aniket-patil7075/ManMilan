@@ -12,6 +12,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { ThemePreference, useAppStore } from '@/store/useAppStore';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
+import { InlineButtonSkeleton } from '@/components/loaders/SkeletonLoader';
 import { useOnboardingDraftStore } from '@/features/profile/store/useOnboardingDraftStore';
 
 interface SettingsPreferences {
@@ -45,7 +46,8 @@ const THEME_OPTIONS: {
 export const SettingsScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const { user, isAuthenticated, logout } = useAuthStore();
+  const { user, isAuthenticated, logout, deactivateAccount, deleteAccount } = useAuthStore();
+  const [isAccountActionLoading, setIsAccountActionLoading] = useState(false);
   const { themePreference, setThemePreference } = useAppStore();
   const activePlanId = useSubscriptionStore(state => state.planId);
   const { draft, resetDraft } = useOnboardingDraftStore();
@@ -167,11 +169,57 @@ export const SettingsScreen: React.FC = () => {
     ]);
   };
 
+  const runAccountAction = async (mode: 'deactivate' | 'delete') => {
+    if (isAccountActionLoading) return;
+    setIsAccountActionLoading(true);
+    try {
+      if (mode === 'deactivate') {
+        await deactivateAccount();
+      } else {
+        await deleteAccount();
+      }
+      router.replace('/(auth)/login' as never);
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Unable to complete this request right now. Please try again.';
+      Alert.alert('Action Failed', message);
+    } finally {
+      setIsAccountActionLoading(false);
+    }
+  };
+
   const handleDeleteAccount = () => {
+    if (isAccountActionLoading) return;
     Alert.alert(
-      'Deactivate / Delete Account',
-      'To permanently delete or temporarily pause your matrimony profile, please confirm your request with support@manmilan.app.',
-      [{ text: 'Understood', style: 'default' }]
+      'Deactivate or Delete Account',
+      'Deactivating pauses your profile and signs you out. Deleting permanently removes your profile, matches, and messages.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Deactivate Account',
+          onPress: () => void runAccountAction('deactivate'),
+        },
+        {
+          text: 'Delete Permanently',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Delete Account Permanently?',
+              'This action cannot be undone. All your profile details, photos, matches, and messages will be permanently deleted.',
+              [
+                { text: 'Keep Account', style: 'cancel' },
+                {
+                  text: 'Confirm Delete',
+                  style: 'destructive',
+                  onPress: () => void runAccountAction('delete'),
+                },
+              ]
+            );
+          },
+        },
+      ]
     );
   };
 
@@ -420,9 +468,17 @@ export const SettingsScreen: React.FC = () => {
 
       <Pressable
         onPress={handleDeleteAccount}
-        style={({ pressed }) => [styles.deleteAccountBtn, { opacity: pressed ? 0.7 : 1 }]}
+        disabled={isAccountActionLoading}
+        style={({ pressed }) => [
+          styles.deleteAccountBtn,
+          { opacity: pressed || isAccountActionLoading ? 0.7 : 1 },
+        ]}
       >
-        <Text style={styles.deleteAccountText}>Deactivate or Delete Account</Text>
+        {isAccountActionLoading ? (
+          <InlineButtonSkeleton tone="accent" />
+        ) : (
+          <Text style={styles.deleteAccountText}>Deactivate or Delete Account</Text>
+        )}
       </Pressable>
     </ScreenWrapper>
   );

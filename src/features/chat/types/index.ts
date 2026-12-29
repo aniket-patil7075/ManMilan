@@ -16,12 +16,21 @@ export interface Conversation {
   isMuted?: boolean;
 }
 
+export type ChatMessageType = 'TEXT' | 'IMAGE' | 'AUDIO' | 'DOCUMENT';
+
 export interface ChatMessage {
   id: string;
   text: string;
   time: string;
   createdAt?: string;
   isSender: boolean;
+  type?: ChatMessageType;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  attachmentMime?: string;
+  attachmentSize?: number;
+  durationMs?: number;
+  isUploading?: boolean;
   replyTo?: {
     sender: string;
     text: string;

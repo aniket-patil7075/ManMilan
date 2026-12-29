@@ -23,8 +23,18 @@ interface AuthState {
   user: UserProfile | null;
   setAuth: (token: string, user?: UserProfile, refreshToken?: string) => Promise<void>;
   logout: () => Promise<void>;
+  deactivateAccount: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   hydrateAuth: () => Promise<void>;
 }
+
+const resetClientSessionState = async () => {
+  await Promise.all([
+    useSubscriptionStore.getState().resetPlan(),
+    useMuteStore.getState().resetMutedUsers(),
+  ]);
+  useOnboardingDraftStore.getState().resetDraft();
+};
 
 export const useAuthStore = create<AuthState>(set => ({
   isAuthenticated: false,
@@ -46,10 +56,27 @@ export const useAuthStore = create<AuthState>(set => ({
   logout: async () => {
     await notificationService.unregisterCurrentDevice();
     await authApi.logout();
-    await Promise.all([
-      useSubscriptionStore.getState().resetPlan(),
-      useMuteStore.getState().resetMutedUsers(),
-    ]);
+    await resetClientSessionState();
+    set({
+      isAuthenticated: false,
+      user: null,
+    });
+  },
+
+  deactivateAccount: async () => {
+    await notificationService.unregisterCurrentDevice();
+    await authApi.deactivateAccount();
+    await resetClientSessionState();
+    set({
+      isAuthenticated: false,
+      user: null,
+    });
+  },
+
+  deleteAccount: async () => {
+    await notificationService.unregisterCurrentDevice();
+    await authApi.deleteAccount();
+    await resetClientSessionState();
     set({
       isAuthenticated: false,
       user: null,

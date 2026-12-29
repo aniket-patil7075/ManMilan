@@ -36,24 +36,133 @@ const supportTicketActionSchema = z.object({
   adminNote: z.string().max(1000).optional(),
 });
 
-router.get('/dashboard', async (_req: AuthenticatedRequest, res: Response) => {
+const DASHBOARD_RANGE_DAYS = {
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+} as const;
+
+type DashboardRangeKey = keyof typeof DASHBOARD_RANGE_DAYS;
+
+function resolveDashboardRange(raw?: unknown): {
+  key: DashboardRangeKey;
+  days: number;
+  bucketDays: number;
+} {
+  if (raw === '7d') return { key: '7d', days: 7, bucketDays: 1 };
+  if (raw === '90d') return { key: '90d', days: 90, bucketDays: 7 };
+  return { key: '30d', days: 30, bucketDays: 2 };
+}
+
+function buildTimeSeries(
+  days: number,
+  bucketDays: number,
+  userDates: Date[],
+  matchDates: Date[],
+  messageDates: Date[],
+  subscriptions: Array<{ createdAt: Date; amountPaid: number }>
+) {
+  const now = new Date();
+  const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  const startDay = endDay - days * 86_400_000;
+  const bucketCount = Math.ceil(days / bucketDays);
+  const bucketMs = bucketDays * 86_400_000;
+
+  const buckets = Array.from({ length: bucketCount }, (_, index) => {
+    const bucketStart = new Date(startDay + index * bucketMs);
+    const label = bucketStart.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+    });
+    return {
+      label,
+      isoDate: bucketStart.toISOString().slice(0, 10),
+      signups: 0,
+      matches: 0,
+      messages: 0,
+      revenue: 0,
+      _startMs: bucketStart.getTime(),
+      _endMs: bucketStart.getTime() + bucketMs,
+    };
+  });
+
+  const findBucketIndex = (date: Date) => {
+    const ts = date.getTime();
+    if (ts < startDay || ts >= endDay) return -1;
+    const idx = Math.floor((ts - startDay) / bucketMs);
+    return Math.min(bucketCount - 1, Math.max(0, idx));
+  };
+
+  for (const d of userDates) {
+    const idx = findBucketIndex(d);
+    if (idx >= 0) buckets[idx].signups += 1;
+  }
+  for (const d of matchDates) {
+    const idx = findBucketIndex(d);
+    if (idx >= 0) buckets[idx].matches += 1;
+  }
+  for (const d of messageDates) {
+    const idx = findBucketIndex(d);
+    if (idx >= 0) buckets[idx].messages += 1;
+  }
+  for (const sub of subscriptions) {
+    const idx = findBucketIndex(sub.createdAt);
+    if (idx >= 0) buckets[idx].revenue += sub.amountPaid;
+  }
+
+  return buckets.map(({ _startMs: _s, _endMs: _e, ...rest }) => rest);
+}
+
+router.get('/dashboard', async (req: AuthenticatedRequest, res: Response) => {
+  const { key: rangeKey, days, bucketDays } = resolveDashboardRange(req.query.range);
+  const rangeStart = new Date(Date.now() - days * 86_400_000);
+  const todayStart = new Date(Date.now() - 86_400_000);
+
   const [
     totalUsers,
     verifiedUsers,
     bannedUsers,
+    activeLast24h,
+    onlineNow,
     totalInterests,
     acceptedMatches,
+    pendingInterests,
+    declinedInterests,
     openReports,
+    reviewingReports,
+    resolvedReports,
+    openSupportTickets,
+    inProgressSupportTickets,
+    resolvedSupportTickets,
     totalMessages,
     recentUsers,
     profilesByGender,
+    profileAgg,
+    topCityRows,
+    activeSubscriptions,
+    allRevenueAgg,
+    periodUsers,
+    periodMatches,
+    periodMessages,
+    periodSubscriptions,
   ] = await Promise.all([
     prisma.user.count({ where: { role: 'USER' } }),
     prisma.user.count({ where: { role: 'USER', isVerified: true } }),
     prisma.user.count({ where: { role: 'USER', isBanned: true } }),
+    prisma.user.count({ where: { role: 'USER', lastActiveAt: { gte: todayStart } } }),
+    prisma.profile.count({ where: { isOnline: true } }),
     prisma.matchInterest.count(),
     prisma.matchInterest.count({ where: { status: 'ACCEPTED' } }),
-    prisma.report.count({ where: { status: { in: ['OPEN', 'REVIEWING'] } } }),
+    prisma.matchInterest.count({ where: { status: 'PENDING' } }),
+    prisma.matchInterest.count({ where: { status: { in: ['DECLINED', 'WITHDRAWN'] } } }),
+    prisma.report.count({ where: { status: 'OPEN', reason: { not: 'BLOCKED_USER' } } }),
+    prisma.report.count({ where: { status: 'REVIEWING', reason: { not: 'BLOCKED_USER' } } }),
+    prisma.report.count({
+      where: { status: { in: ['RESOLVED', 'DISMISSED'] }, reason: { not: 'BLOCKED_USER' } },
+    }),
+    prisma.supportTicket.count({ where: { status: 'OPEN' } }),
+    prisma.supportTicket.count({ where: { status: 'IN_PROGRESS' } }),
+    prisma.supportTicket.count({ where: { status: { in: ['RESOLVED', 'CLOSED'] } } }),
     prisma.message.count(),
     prisma.user.findMany({
       where: { role: 'USER' },
@@ -82,21 +191,113 @@ router.get('/dashboard', async (_req: AuthenticatedRequest, res: Response) => {
       by: ['gender'],
       _count: { _all: true },
     }),
+    prisma.profile.aggregate({
+      _avg: { completenessScore: true },
+    }),
+    prisma.profile.groupBy({
+      by: ['currentCity'],
+      where: { currentCity: { not: null } },
+      _count: { _all: true },
+      orderBy: { _count: { currentCity: 'desc' } },
+      take: 6,
+    }),
+    prisma.userSubscription.groupBy({
+      by: ['planTier'],
+      where: { status: 'ACTIVE' },
+      _count: { _all: true },
+    }),
+    prisma.userSubscription.aggregate({
+      _sum: { amountPaid: true },
+    }),
+    prisma.user.findMany({
+      where: { role: 'USER', createdAt: { gte: rangeStart } },
+      select: { createdAt: true },
+    }),
+    prisma.matchInterest.findMany({
+      where: { status: 'ACCEPTED', createdAt: { gte: rangeStart } },
+      select: { createdAt: true },
+    }),
+    prisma.message.findMany({
+      where: { createdAt: { gte: rangeStart } },
+      select: { createdAt: true },
+    }),
+    prisma.userSubscription.findMany({
+      where: { createdAt: { gte: rangeStart } },
+      select: { createdAt: true, amountPaid: true, planTier: true },
+    }),
   ]);
+
+  const paidActiveCount = activeSubscriptions
+    .filter(s => s.planTier === 'PREMIUM' || s.planTier === 'VIP')
+    .reduce((acc, s) => acc + s._count._all, 0);
+  const activeTierMap = new Map(activeSubscriptions.map(s => [s.planTier, s._count._all]));
+  const vipCount = activeTierMap.get('VIP') || 0;
+  const premiumCount = activeTierMap.get('PREMIUM') || 0;
+  const freeCount = Math.max(0, totalUsers - vipCount - premiumCount);
+
+  const periodRevenue = periodSubscriptions.reduce((acc, s) => acc + s.amountPaid, 0);
+  const activitySeries = buildTimeSeries(
+    days,
+    bucketDays,
+    periodUsers.map(u => u.createdAt),
+    periodMatches.map(m => m.createdAt),
+    periodMessages.map(m => m.createdAt),
+    periodSubscriptions
+  );
 
   res.json({
     success: true,
     data: {
+      range: rangeKey,
       metrics: {
         totalUsers,
         verifiedUsers,
         pendingVerification: Math.max(0, totalUsers - verifiedUsers),
         bannedUsers,
+        activeLast24h,
+        onlineNow,
         totalInterests,
         acceptedMatches,
-        openReports,
+        pendingInterests,
+        matchAcceptanceRate:
+          totalInterests > 0 ? Math.round((acceptedMatches / totalInterests) * 100) : 0,
+        openReports: openReports + reviewingReports,
+        openSupportTickets: openSupportTickets + inProgressSupportTickets,
         totalMessages,
+        paidSubscribers: paidActiveCount,
+        totalRevenue: allRevenueAgg._sum.amountPaid || 0,
+        periodRevenue,
+        newUsersInPeriod: periodUsers.length,
+        newMatchesInPeriod: periodMatches.length,
+        newMessagesInPeriod: periodMessages.length,
+        avgCompletenessScore: Math.round(profileAgg._avg.completenessScore || 0),
       },
+      activitySeries,
+      planBreakdown: [
+        { tier: 'VIP', count: vipCount },
+        { tier: 'Premium', count: premiumCount },
+        { tier: 'Free', count: freeCount },
+      ],
+      matchFunnel: {
+        sent: totalInterests,
+        pending: pendingInterests,
+        accepted: acceptedMatches,
+        closed: declinedInterests,
+      },
+      moderationStats: {
+        openReports,
+        reviewingReports,
+        resolvedReports,
+        openSupportTickets,
+        inProgressSupportTickets,
+        resolvedSupportTickets,
+      },
+      topCities: topCityRows
+        .filter(c => Boolean(c.currentCity))
+        .map(c => ({
+          city: c.currentCity as string,
+          count: c._count._all,
+        })),
       profilesByGender: profilesByGender.map(row => ({
         gender: row.gender,
         count: row._count._all,

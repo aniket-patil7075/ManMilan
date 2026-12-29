@@ -164,11 +164,19 @@ export interface BackendConversationSummary {
   };
 }
 
+export type BackendMessageType = 'TEXT' | 'IMAGE' | 'AUDIO' | 'DOCUMENT';
+
 export interface BackendChatMessage {
   id: string;
   conversationId: string;
   senderId: string;
   content: string;
+  type?: BackendMessageType;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
+  attachmentMime?: string | null;
+  attachmentSize?: number | null;
+  durationMs?: number | null;
   isRead: boolean;
   createdAt: string;
 }
@@ -271,17 +279,43 @@ export interface SavedFilterPreferences {
   location: string;
 }
 
-function buildImageFormData(uri: string, fieldName = 'file'): FormData {
+function buildFileFormData(
+  uri: string,
+  options?: {
+    fieldName?: string;
+    fileName?: string;
+    mimeType?: string;
+    extraFields?: Record<string, string>;
+  }
+): FormData {
   const formData = new FormData();
-  const filename = uri.split('/').pop() || 'upload.jpg';
+  const fieldName = options?.fieldName ?? 'file';
+  const filename = options?.fileName || uri.split('/').pop() || 'upload.jpg';
   const ext = filename.split('.').pop()?.toLowerCase();
-  const mimeType = ext === 'png' ? 'image/png' : 'image/jpeg';
+  const inferredMime =
+    ext === 'png'
+      ? 'image/png'
+      : ext === 'm4a'
+        ? 'audio/mp4'
+        : ext === 'mp3'
+          ? 'audio/mpeg'
+          : ext === 'wav'
+            ? 'audio/wav'
+            : ext === 'pdf'
+              ? 'application/pdf'
+              : 'image/jpeg';
 
   formData.append(fieldName, {
     uri,
     name: filename,
-    type: mimeType,
+    type: options?.mimeType || inferredMime,
   } as unknown as Blob);
+
+  if (options?.extraFields) {
+    Object.entries(options.extraFields).forEach(([key, value]) => {
+      formData.append(key, value);
+    });
+  }
 
   return formData;
 }
@@ -332,6 +366,16 @@ export const authApi = {
     }
     await tokenService.clearTokens();
   },
+
+  async deactivateAccount() {
+    await http.patch('/auth/deactivate');
+    await tokenService.clearTokens();
+  },
+
+  async deleteAccount() {
+    await http.delete('/auth/me');
+    await tokenService.clearTokens();
+  },
 };
 
 export interface BackendProfileSettings {
@@ -378,7 +422,7 @@ export const profilesApi = {
   },
 
   async uploadAvatar(uri: string) {
-    const formData = buildImageFormData(uri);
+    const formData = buildFileFormData(uri);
     const res = await http.post<ApiEnvelope<{ avatarUrl: string; storagePath: string }>>(
       '/profiles/me/avatar',
       formData,
@@ -388,7 +432,7 @@ export const profilesApi = {
   },
 
   async uploadPhoto(uri: string) {
-    const formData = buildImageFormData(uri);
+    const formData = buildFileFormData(uri);
     const res = await http.post<ApiEnvelope<BackendPhoto>>('/profiles/me/photos', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
@@ -512,6 +556,38 @@ export const chatsApi = {
     const res = await http.post<ApiEnvelope<BackendChatMessage>>(
       `/chats/conversations/${conversationId}/messages`,
       { content }
+    );
+    return res.data;
+  },
+
+  async uploadAttachment(
+    conversationId: string,
+    payload: {
+      uri: string;
+      fileName?: string;
+      mimeType?: string;
+      type?: BackendMessageType;
+      caption?: string;
+      durationMs?: number;
+    }
+  ) {
+    const extraFields: Record<string, string> = {};
+    if (payload.type) extraFields.type = payload.type;
+    if (payload.caption) extraFields.caption = payload.caption;
+    if (typeof payload.durationMs === 'number' && payload.durationMs > 0) {
+      extraFields.durationMs = String(Math.round(payload.durationMs));
+    }
+
+    const formData = buildFileFormData(payload.uri, {
+      fileName: payload.fileName,
+      mimeType: payload.mimeType,
+      extraFields,
+    });
+
+    const res = await http.post<ApiEnvelope<BackendChatMessage>>(
+      `/chats/conversations/${conversationId}/attachments`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
     );
     return res.data;
   },

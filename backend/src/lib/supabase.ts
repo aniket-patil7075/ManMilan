@@ -28,13 +28,13 @@ export interface UploadMediaResult {
 }
 
 /**
- * Uploads an image buffer to Supabase Storage and returns its public URL.
+ * Uploads a media or attachment buffer to Supabase Storage and returns its public URL.
  */
 export async function uploadMediaToSupabase(
   fileBuffer: Buffer,
   fileName: string,
   mimeType: string,
-  folder: 'avatars' | 'photos' | 'stories'
+  folder: 'avatars' | 'photos' | 'stories' | 'chat-attachments'
 ): Promise<UploadMediaResult> {
   const client = getSupabaseAdmin();
   if (!client) {

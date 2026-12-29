@@ -12,6 +12,16 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+  useAudioRecorderState,
+} from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +30,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useBlockStore } from '@/store/useBlockStore';
 import { useMuteStore } from '@/store/useMuteStore';
 import { useChatActionsStore } from '@/store/useChatActionsStore';
-import { chatsApi, profilesApi } from '@/services/api/manmilanApi';
+import { BackendMessageType, chatsApi, profilesApi } from '@/services/api/manmilanApi';
 import { ChatDetailSkeleton } from '@/components/loaders/ScreenSkeletons';
 import { ChatDetailHeader } from '../components/ChatDetailHeader';
 import { MessageBubble } from '../components/MessageBubble';
@@ -108,9 +118,14 @@ export const ChatDetailScreen: React.FC = () => {
   }>({ isBlocked: false, isBlockedByMe: false });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(isAuthenticated && id));
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
   const [inputText, setInputText] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
+  const [attachMenuVisible, setAttachMenuVisible] = useState(false);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const flatListRef = useRef<FlatList>(null);
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(audioRecorder);
 
   const localBlockEntry = useMemo(() => {
     return blockedUsers.find(
@@ -206,6 +221,12 @@ export const ChatDetailScreen: React.FC = () => {
                   }),
                   createdAt: m.createdAt,
                   isSender: currentUserId ? m.senderId === currentUserId : false,
+                  type: m.type || 'TEXT',
+                  attachmentUrl: m.attachmentUrl ?? undefined,
+                  attachmentName: m.attachmentName ?? undefined,
+                  attachmentMime: m.attachmentMime ?? undefined,
+                  attachmentSize: m.attachmentSize ?? undefined,
+                  durationMs: m.durationMs ?? undefined,
                 }))
             );
           }
@@ -299,12 +320,225 @@ export const ChatDetailScreen: React.FC = () => {
     ]);
   };
 
-  const handleMicPress = () => {
-    Alert.alert('Voice Note', 'Hold to record voice message.');
+  const uploadChatAttachment = async (payload: {
+    uri: string;
+    fileName?: string;
+    mimeType?: string;
+    type: BackendMessageType;
+    durationMs?: number;
+  }) => {
+    if (isBlockedEitherWay) return;
+
+    const nowIso = new Date().toISOString();
+    const tempId = `att-${Date.now()}`;
+    const previewLabel =
+      payload.type === 'IMAGE'
+        ? '📷 Photo'
+        : payload.type === 'AUDIO'
+          ? '🎤 Voice message'
+          : `📄 ${payload.fileName || 'Document'}`;
+
+    const optimisticMessage: ChatMessage = {
+      id: tempId,
+      text: previewLabel,
+      time: new Date(nowIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAt: nowIso,
+      isSender: true,
+      type: payload.type,
+      attachmentUrl: payload.uri,
+      attachmentName: payload.fileName,
+      attachmentMime: payload.mimeType,
+      durationMs: payload.durationMs,
+      isUploading: isAuthenticated,
+    };
+
+    setMessages(prev => [...prev, optimisticMessage]);
+    const targetClearId = activeConversationId || id;
+    if (targetClearId) {
+      unmarkChatCleared(targetClearId);
+    }
+    setTimeout(() => {
+      flatListRef.current?.scrollToEnd({ animated: true });
+    }, 100);
+
+    if (!isAuthenticated) return;
+
+    setIsUploadingAttachment(true);
+    try {
+      let convId = activeConversationId || (!partnerUserId ? id : null);
+      if (!convId && (partnerUserId || partner.id)) {
+        const ensured = await chatsApi.getOrCreateConversation(partnerUserId || partner.id);
+        convId = ensured.id;
+        setActiveConversationId(ensured.id);
+      }
+      if (!convId) {
+        throw new Error('Conversation could not be initialized.');
+      }
+
+      const saved = await chatsApi.uploadAttachment(convId, payload);
+      setMessages(prev =>
+        prev.map(m =>
+          m.id === tempId
+            ? {
+                ...m,
+                id: saved.id,
+                text: saved.content,
+                createdAt: saved.createdAt || m.createdAt,
+                type: saved.type || payload.type,
+                attachmentUrl: saved.attachmentUrl || m.attachmentUrl,
+                attachmentName: saved.attachmentName || m.attachmentName,
+                attachmentMime: saved.attachmentMime || m.attachmentMime,
+                attachmentSize: saved.attachmentSize ?? m.attachmentSize,
+                durationMs: saved.durationMs ?? m.durationMs,
+                isUploading: false,
+              }
+            : m
+        )
+      );
+    } catch (err) {
+      setMessages(prev => prev.filter(m => m.id !== tempId));
+      const msg =
+        (err as { message?: string })?.message ||
+        'Unable to upload attachment right now. Please try again.';
+      Alert.alert('Upload Failed', msg);
+    } finally {
+      setIsUploadingAttachment(false);
+    }
+  };
+
+  const handlePickPhoto = async (source: 'library' | 'camera') => {
+    setAttachMenuVisible(false);
+    try {
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission Required',
+          `Please allow ${source === 'camera' ? 'camera' : 'photo library'} access to share photos.`
+        );
+        return;
+      }
+
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 })
+          : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      await uploadChatAttachment({
+        uri: asset.uri,
+        fileName: asset.fileName || `photo-${Date.now()}.jpg`,
+        mimeType: asset.mimeType || 'image/jpeg',
+        type: 'IMAGE',
+      });
+    } catch {
+      Alert.alert('Error', 'Could not select the photo.');
+    }
+  };
+
+  const handlePickDocument = async () => {
+    setAttachMenuVisible(false);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'text/plain',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'image/*',
+        ],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (result.canceled || !result.assets?.length) return;
+      const doc = result.assets[0];
+      const mime = doc.mimeType || 'application/pdf';
+      const resolvedType: BackendMessageType = mime.startsWith('image/') ? 'IMAGE' : 'DOCUMENT';
+
+      await uploadChatAttachment({
+        uri: doc.uri,
+        fileName: doc.name || `document-${Date.now()}.pdf`,
+        mimeType: mime,
+        type: resolvedType,
+      });
+    } catch {
+      Alert.alert('Error', 'Could not select the document.');
+    }
+  };
+
+  const handleMicPress = async () => {
+    if (isBlockedEitherWay || isUploadingAttachment) return;
+
+    if (recorderState.isRecording) {
+      const recordedDuration = recorderState.durationMillis;
+      try {
+        await audioRecorder.stop();
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+        }).catch(() => {});
+
+        const recordedUri = audioRecorder.uri;
+        if (!recordedUri) {
+          Alert.alert('Recording Failed', 'No audio file was captured.');
+          return;
+        }
+        await uploadChatAttachment({
+          uri: recordedUri,
+          fileName: `voice-note-${Date.now()}.m4a`,
+          mimeType: 'audio/mp4',
+          type: 'AUDIO',
+          durationMs: recordedDuration,
+        });
+      } catch {
+        Alert.alert('Recording Failed', 'Could not save voice note.');
+      }
+      return;
+    }
+
+    try {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Microphone Permission',
+          'Please allow microphone access to record voice notes.'
+        );
+        return;
+      }
+
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
+    } catch {
+      Alert.alert('Microphone Error', 'Unable to start audio recording on this device.');
+    }
+  };
+
+  const handleCancelRecording = async () => {
+    if (!recorderState.isRecording) return;
+    try {
+      await audioRecorder.stop();
+    } catch {
+      // Ignore cleanup error
+    } finally {
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      }).catch(() => {});
+    }
   };
 
   const handleAttachPress = () => {
-    Alert.alert('Attachment', 'Select photo, document, or audio to send.');
+    if (isBlockedEitherWay || isUploadingAttachment) return;
+    setAttachMenuVisible(true);
   };
 
   const handleEmojiPress = () => {
@@ -509,6 +743,7 @@ export const ChatDetailScreen: React.FC = () => {
                   <MessageBubble
                     message={item}
                     onLongPress={() => handleDeleteSingleMessage(item)}
+                    onImagePress={uri => setPreviewImageUri(uri)}
                   />
                 </View>
               );
@@ -557,12 +792,84 @@ export const ChatDetailScreen: React.FC = () => {
             value={inputText}
             onChangeText={setInputText}
             onSend={handleSend}
-            onMicPress={handleMicPress}
+            onMicPress={() => void handleMicPress()}
             onAttachPress={handleAttachPress}
             onEmojiPress={handleEmojiPress}
+            isRecording={recorderState.isRecording}
+            recordingDurationMs={recorderState.durationMillis}
+            isUploading={isUploadingAttachment}
+            onCancelRecording={() => void handleCancelRecording()}
           />
         ) : null}
       </KeyboardAvoidingView>
+
+      {/* Attachment Options Sheet */}
+      <Modal
+        transparent
+        visible={attachMenuVisible}
+        animationType="fade"
+        onRequestClose={() => setAttachMenuVisible(false)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setAttachMenuVisible(false)}>
+          <Pressable
+            onPress={() => {}}
+            style={[
+              styles.sheetCard,
+              {
+                backgroundColor: isDark ? '#1C1B22' : '#FFFFFF',
+                paddingBottom: Math.max(insets.bottom, 16) + 8,
+              },
+            ]}
+          >
+            <View style={styles.sheetHandle} />
+            <Text style={[styles.sheetTitle, { color: colors.text }]}>Share Attachment</Text>
+
+            <Pressable onPress={() => void handlePickPhoto('library')} style={styles.sheetOption}>
+              <Ionicons name="images-outline" size={20} color="#FD4C82" />
+              <Text style={[styles.sheetOptionText, { color: colors.text }]}>
+                Photo from Library
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={() => void handlePickPhoto('camera')} style={styles.sheetOption}>
+              <Ionicons name="camera-outline" size={20} color="#FD4C82" />
+              <Text style={[styles.sheetOptionText, { color: colors.text }]}>Take Photo</Text>
+            </Pressable>
+
+            <Pressable onPress={() => void handlePickDocument()} style={styles.sheetOption}>
+              <Ionicons name="document-text-outline" size={20} color="#FD4C82" />
+              <Text style={[styles.sheetOptionText, { color: colors.text }]}>
+                Document (PDF, Word, Text)
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Full-Screen Photo Preview Modal */}
+      <Modal
+        transparent
+        visible={Boolean(previewImageUri)}
+        animationType="fade"
+        onRequestClose={() => setPreviewImageUri(null)}
+      >
+        <View style={styles.imagePreviewBackdrop}>
+          <Pressable
+            onPress={() => setPreviewImageUri(null)}
+            style={[styles.imagePreviewCloseBtn, { top: Math.max(insets.top, 16) + 8 }]}
+            hitSlop={12}
+          >
+            <Ionicons name="close" size={26} color="#FFFFFF" />
+          </Pressable>
+          {previewImageUri ? (
+            <Image
+              source={{ uri: previewImageUri }}
+              style={styles.fullPreviewImage}
+              contentFit="contain"
+            />
+          ) : null}
+        </View>
+      </Modal>
 
       {/* Conversation Options Sheet */}
       <Modal
@@ -723,5 +1030,26 @@ const styles = StyleSheet.create({
   sheetOptionText: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  imagePreviewBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imagePreviewCloseBtn: {
+    position: 'absolute',
+    right: 20,
+    zIndex: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullPreviewImage: {
+    width: '94%',
+    height: '78%',
   },
 });

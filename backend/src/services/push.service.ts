@@ -303,6 +303,26 @@ export async function createNotificationAndPush(params: {
   body: string;
   data?: Record<string, unknown>;
 }) {
+  const settings = await prisma.profile.findUnique({
+    where: { userId: params.userId },
+    select: {
+      matchAlerts: true,
+      messageAlerts: true,
+      interestAlerts: true,
+    },
+  });
+
+  if (settings) {
+    if (params.type === 'PROFILE_VIEW' && !settings.matchAlerts) return null;
+    if (params.type === 'MESSAGE' && !settings.messageAlerts) return null;
+    if (
+      (params.type === 'INTEREST_RECEIVED' || params.type === 'INTEREST_ACCEPTED') &&
+      !settings.interestAlerts
+    ) {
+      return null;
+    }
+  }
+
   const notification = await prisma.notification.create({
     data: {
       userId: params.userId,

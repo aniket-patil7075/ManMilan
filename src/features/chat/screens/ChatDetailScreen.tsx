@@ -270,8 +270,13 @@ export const ChatDetailScreen: React.FC = () => {
             )
           );
         }
-      } catch {
-        // Message remains locally visible if offline
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number })?.statusCode;
+        const msg = (err as { message?: string })?.message;
+        if (statusCode === 403 && msg) {
+          setMessages(prev => prev.filter(m => m.id !== tempId));
+          Alert.alert('Messaging Restricted', msg);
+        }
       }
     }
   };

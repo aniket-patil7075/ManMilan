@@ -31,6 +31,11 @@ const broadcastSchema = z.object({
   body: z.string().min(5).max(500),
 });
 
+const supportTicketActionSchema = z.object({
+  status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']),
+  adminNote: z.string().max(1000).optional(),
+});
+
 router.get('/dashboard', async (_req: AuthenticatedRequest, res: Response) => {
   const [
     totalUsers,
@@ -333,6 +338,110 @@ router.patch(
     }
 
     res.json({ success: true, data: report });
+  }
+);
+
+router.get('/support-tickets', async (req: AuthenticatedRequest, res: Response) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : 'ALL';
+  const category = typeof req.query.category === 'string' ? req.query.category : 'ALL';
+
+  const tickets = await prisma.supportTicket.findMany({
+    where: {
+      ...(status !== 'ALL'
+        ? { status: status as 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' }
+        : {}),
+      ...(category !== 'ALL'
+        ? { category: category as 'GENERAL' | 'ACCOUNT' | 'SAFETY' | 'BILLING' | 'BUG' }
+        : {}),
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          phone: true,
+          profile: {
+            select: {
+              displayName: true,
+              profileCode: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+
+  res.json({ success: true, data: tickets });
+});
+
+router.patch(
+  '/support-tickets/:id',
+  validateBody(supportTicketActionSchema),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const ticketId = String(req.params.id);
+    const { status, adminNote } = req.body as z.infer<typeof supportTicketActionSchema>;
+
+    const existing = await prisma.supportTicket.findUnique({
+      where: { id: ticketId },
+    });
+
+    if (!existing) {
+      throw new ApiError(404, 'Support ticket not found');
+    }
+
+    const updated = await prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: {
+        status,
+        ...(adminNote !== undefined ? { adminNote: adminNote.trim() || null } : {}),
+        resolvedAt: status === 'RESOLVED' || status === 'CLOSED' ? new Date() : null,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            phone: true,
+            profile: {
+              select: {
+                displayName: true,
+                profileCode: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (status === 'RESOLVED' || adminNote?.trim()) {
+      const notifTitle =
+        status === 'RESOLVED' ? 'Support Request Resolved' : 'Update on Your Support Request';
+      const notifBody =
+        adminNote?.trim() || `Your support request "${updated.subject}" has been marked ${status}.`;
+
+      await prisma.notification.create({
+        data: {
+          userId: updated.userId,
+          type: 'SYSTEM',
+          title: notifTitle,
+          body: notifBody,
+          data: { ticketId: updated.id, status: updated.status },
+        },
+      });
+
+      void sendPushToUsers({
+        userIds: [updated.userId],
+        title: notifTitle,
+        body: notifBody,
+        data: { type: 'SYSTEM', ticketId: updated.id },
+      }).catch(() => {});
+    }
+
+    res.json({ success: true, data: updated });
   }
 );
 

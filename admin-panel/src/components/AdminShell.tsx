@@ -7,6 +7,7 @@ import {
   Bell,
   HeartHandshake,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: '/users', label: 'Users & Verification', icon: Users },
   { href: '/matches', label: 'Matchmaking Activity', icon: HeartHandshake },
   { href: '/reports', label: 'Safety & Reports', icon: ShieldAlert },
+  { href: '/support', label: 'Support Tickets', icon: LifeBuoy },
   { href: '/notifications', label: 'Broadcast Alerts', icon: Bell },
 ];
 

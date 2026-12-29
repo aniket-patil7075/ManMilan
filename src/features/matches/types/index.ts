@@ -17,6 +17,9 @@ export interface MatchProfile {
   education?: string;
   diet?: string;
   isVerified?: boolean;
+  isOnline?: boolean;
+  isShortlisted?: boolean;
+  matchPercentage?: number;
   hasPhoto?: boolean;
 }
 

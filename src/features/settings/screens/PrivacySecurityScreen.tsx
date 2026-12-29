@@ -44,11 +44,26 @@ export const PrivacySecurityScreen: React.FC = () => {
 
     if (isAuthenticated) {
       profilesApi
-        .getMyProfile()
-        .then(profile => {
-          if (active && typeof profile.showOnlineStatus === 'boolean') {
-            setPrefs(prev => ({ ...prev, showOnlineStatus: profile.showOnlineStatus! }));
-          }
+        .getMySettings()
+        .then(remote => {
+          if (!active) return;
+          const next: PrivacySettingsState = {
+            showOnlineStatus: remote.showOnlineStatus,
+            hideContactUntilMatch: remote.hideContactUntilMatch,
+            discoverableProfile: remote.discoverableProfile,
+            blurPhotosUntilMatch: remote.blurPhotosUntilMatch,
+            verifiedMessagesOnly: remote.verifiedMessagesOnly,
+          };
+          setPrefs(next);
+          void asyncStorage
+            .getItem<Record<string, unknown>>(STORAGE_KEYS.SETTINGS_PREFERENCES)
+            .then(existing =>
+              asyncStorage.setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, {
+                ...(existing || {}),
+                ...next,
+              })
+            )
+            .catch(() => {});
         })
         .catch(() => {});
     }
@@ -62,6 +77,7 @@ export const PrivacySecurityScreen: React.FC = () => {
     key: K,
     value: PrivacySettingsState[K]
   ) => {
+    const previous = prefs;
     const next = { ...prefs, [key]: value };
     setPrefs(next);
     const existing =
@@ -71,8 +87,17 @@ export const PrivacySecurityScreen: React.FC = () => {
     await asyncStorage
       .setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, { ...existing, ...next })
       .catch(() => {});
-    if (key === 'showOnlineStatus' && isAuthenticated) {
-      profilesApi.updatePresence({ showOnlineStatus: Boolean(value) }).catch(() => {});
+
+    if (isAuthenticated) {
+      try {
+        await profilesApi.updateMySettings({ [key]: Boolean(value) });
+      } catch {
+        setPrefs(previous);
+        await asyncStorage
+          .setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, { ...existing, ...previous })
+          .catch(() => {});
+        Alert.alert('Save Failed', 'Unable to update privacy setting right now. Please try again.');
+      }
     }
   };
 

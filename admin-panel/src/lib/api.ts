@@ -8,7 +8,9 @@ function normalizeApiBaseUrl(rawUrl?: string): string {
   return trimmed;
 }
 
-export const API_BASE_URL = normalizeApiBaseUrl(process.env.API_URL);
+export const API_BASE_URL = normalizeApiBaseUrl(
+  process.env.NEXT_PUBLIC_API_URL || process.env.API_URL
+);
 
 const TOKEN_STORAGE_KEY = 'manmilan_admin_access_token';
 const ADMIN_USER_KEY = 'manmilan_admin_user';
@@ -106,6 +108,29 @@ export interface AdminReportItem {
     id: string;
     email: string | null;
     isBanned: boolean;
+    profile: {
+      displayName: string;
+      profileCode: string;
+      avatarUrl: string | null;
+    } | null;
+  };
+}
+
+export interface AdminSupportTicketItem {
+  id: string;
+  userId: string;
+  category: 'GENERAL' | 'ACCOUNT' | 'SAFETY' | 'BILLING' | 'BUG';
+  subject: string;
+  message: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  adminNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    email: string | null;
+    phone: string | null;
     profile: {
       displayName: string;
       profileCode: string;
@@ -244,6 +269,26 @@ export const adminApi = {
     return request<{ recipients: number }>('/api/v1/admin/notifications/broadcast', {
       method: 'POST',
       body: JSON.stringify({ title, body }),
+    });
+  },
+
+  getSupportTickets(status = 'ALL', category = 'ALL') {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    if (category) params.set('category', category);
+    return request<AdminSupportTicketItem[]>(`/api/v1/admin/support-tickets?${params.toString()}`);
+  },
+
+  updateSupportTicket(
+    ticketId: string,
+    payload: {
+      status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+      adminNote?: string;
+    }
+  ) {
+    return request<AdminSupportTicketItem>(`/api/v1/admin/support-tickets/${ticketId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     });
   },
 };

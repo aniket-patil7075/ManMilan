@@ -48,6 +48,9 @@ export interface BackendProfile {
   avatarUrl: string | null;
   isOnline: boolean;
   showOnlineStatus?: boolean;
+  isConnected?: boolean;
+  isContactHidden?: boolean;
+  isPhotosProtected?: boolean;
   isSpotlight: boolean;
   completenessScore: number;
   profileViews: number;
@@ -331,6 +334,17 @@ export const authApi = {
   },
 };
 
+export interface BackendProfileSettings {
+  matchAlerts: boolean;
+  messageAlerts: boolean;
+  interestAlerts: boolean;
+  showOnlineStatus: boolean;
+  hideContactUntilMatch: boolean;
+  blurPhotosUntilMatch: boolean;
+  discoverableProfile: boolean;
+  verifiedMessagesOnly: boolean;
+}
+
 export const profilesApi = {
   async getMyProfile() {
     const res = await http.get<ApiEnvelope<BackendProfile>>('/profiles/me');
@@ -345,6 +359,19 @@ export const profilesApi = {
   async updatePresence(payload: { isOnline?: boolean; showOnlineStatus?: boolean }) {
     const res = await http.patch<ApiEnvelope<{ isOnline: boolean; showOnlineStatus: boolean }>>(
       '/profiles/me/presence',
+      payload
+    );
+    return res.data;
+  },
+
+  async getMySettings() {
+    const res = await http.get<ApiEnvelope<BackendProfileSettings>>('/profiles/me/settings');
+    return res.data;
+  },
+
+  async updateMySettings(payload: Partial<BackendProfileSettings>) {
+    const res = await http.patch<ApiEnvelope<BackendProfileSettings>>(
+      '/profiles/me/settings',
       payload
     );
     return res.data;
@@ -630,5 +657,37 @@ export const mutesApi = {
 
   async unmuteUser(targetUserId: string) {
     return http.delete<ApiEnvelope<unknown>>(`/mutes/${targetUserId}`);
+  },
+};
+
+export type SupportTicketCategory = 'GENERAL' | 'ACCOUNT' | 'SAFETY' | 'BILLING' | 'BUG';
+export type SupportTicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+
+export interface BackendSupportTicket {
+  id: string;
+  userId: string;
+  category: SupportTicketCategory;
+  subject: string;
+  message: string;
+  status: SupportTicketStatus;
+  adminNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const supportApi = {
+  async getMyTickets() {
+    const res = await http.get<ApiEnvelope<BackendSupportTicket[]>>('/support/tickets');
+    return res.data;
+  },
+
+  async createTicket(payload: {
+    category?: SupportTicketCategory;
+    subject?: string;
+    message: string;
+  }) {
+    const res = await http.post<ApiEnvelope<BackendSupportTicket>>('/support/tickets', payload);
+    return res.data;
   },
 };

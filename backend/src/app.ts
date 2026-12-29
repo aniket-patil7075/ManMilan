@@ -13,6 +13,7 @@ import notificationsRoutes from './routes/notifications.routes';
 import plansRoutes from './routes/plans.routes';
 import profilesRoutes from './routes/profiles.routes';
 import reportsRoutes from './routes/reports.routes';
+import supportRoutes from './routes/support.routes';
 
 export function createApp() {
   const app = express();
@@ -46,6 +47,7 @@ export function createApp() {
   app.use('/api/v1/notifications', notificationsRoutes);
   app.use('/api/v1/plans', plansRoutes);
   app.use('/api/v1/reports', reportsRoutes);
+  app.use('/api/v1/support', supportRoutes);
   app.use('/api/v1/admin', adminRoutes);
 
   app.use(notFoundHandler);

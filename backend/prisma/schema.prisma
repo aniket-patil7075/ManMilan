@@ -53,6 +53,21 @@ enum BillingCycle {
   YEARLY
 }
 
+enum SupportCategory {
+  GENERAL
+  ACCOUNT
+  SAFETY
+  BILLING
+  BUG
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
 enum SubscriptionStatus {
   ACTIVE
   SCHEDULED
@@ -94,6 +109,7 @@ model User {
   deviceTokens       DeviceToken[]
   ignoredProfiles    IgnoredProfile[]   @relation("IgnoreOwner")
   ignoredBy          IgnoredProfile[]   @relation("IgnoreTarget")
+  supportTickets     SupportTicket[]
 
   @@index([role])
   @@index([isVerified])
@@ -160,10 +176,17 @@ model Profile {
   preferredEducation String?
   preferredDiet      String?
   preferredCities    String[] @default([])
-  avatarUrl          String?
-  isOnline           Boolean  @default(false)
-  showOnlineStatus   Boolean  @default(true)
-  isSpotlight        Boolean  @default(false)
+  avatarUrl             String?
+  isOnline              Boolean  @default(false)
+  showOnlineStatus      Boolean  @default(true)
+  matchAlerts           Boolean  @default(true)
+  messageAlerts         Boolean  @default(true)
+  interestAlerts        Boolean  @default(true)
+  hideContactUntilMatch Boolean  @default(true)
+  blurPhotosUntilMatch  Boolean  @default(false)
+  discoverableProfile   Boolean  @default(true)
+  verifiedMessagesOnly  Boolean  @default(false)
+  isSpotlight           Boolean  @default(false)
   completenessScore  Int      @default(40)
   profileViews       Int      @default(0)
   createdAt          DateTime @default(now())
@@ -365,4 +388,22 @@ model IgnoredProfile {
 
   @@unique([userId, targetUserId])
   @@index([userId, createdAt])
+}
+
+model SupportTicket {
+  id         String              @id @default(cuid())
+  userId     String
+  category   SupportCategory     @default(GENERAL)
+  subject    String
+  message    String
+  status     SupportTicketStatus @default(OPEN)
+  adminNote  String?
+  resolvedAt DateTime?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }

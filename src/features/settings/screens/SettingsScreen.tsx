@@ -65,11 +65,27 @@ export const SettingsScreen: React.FC = () => {
 
     if (isAuthenticated) {
       profilesApi
-        .getMyProfile()
-        .then(profile => {
-          if (active && typeof profile.showOnlineStatus === 'boolean') {
-            setPrefs(prev => ({ ...prev, showOnlineStatus: profile.showOnlineStatus! }));
-          }
+        .getMySettings()
+        .then(remote => {
+          if (!active) return;
+          const next: SettingsPreferences = {
+            matchAlerts: remote.matchAlerts,
+            messageAlerts: remote.messageAlerts,
+            interestAlerts: remote.interestAlerts,
+            showOnlineStatus: remote.showOnlineStatus,
+            hideContactUntilMatch: remote.hideContactUntilMatch,
+            discoverableProfile: remote.discoverableProfile,
+          };
+          setPrefs(next);
+          void asyncStorage
+            .getItem<Record<string, unknown>>(STORAGE_KEYS.SETTINGS_PREFERENCES)
+            .then(existing =>
+              asyncStorage.setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, {
+                ...(existing || {}),
+                ...next,
+              })
+            )
+            .catch(() => {});
         })
         .catch(() => {});
     }
@@ -83,11 +99,27 @@ export const SettingsScreen: React.FC = () => {
     key: K,
     value: SettingsPreferences[K]
   ) => {
+    const previous = prefs;
     const next = { ...prefs, [key]: value };
     setPrefs(next);
-    await asyncStorage.setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, next).catch(() => {});
-    if (key === 'showOnlineStatus' && isAuthenticated) {
-      profilesApi.updatePresence({ showOnlineStatus: Boolean(value) }).catch(() => {});
+    const existing =
+      (await asyncStorage
+        .getItem<Record<string, unknown>>(STORAGE_KEYS.SETTINGS_PREFERENCES)
+        .catch(() => null)) || {};
+    await asyncStorage
+      .setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, { ...existing, ...next })
+      .catch(() => {});
+
+    if (isAuthenticated) {
+      try {
+        await profilesApi.updateMySettings({ [key]: Boolean(value) });
+      } catch {
+        setPrefs(previous);
+        await asyncStorage
+          .setItem(STORAGE_KEYS.SETTINGS_PREFERENCES, { ...existing, ...previous })
+          .catch(() => {});
+        Alert.alert('Save Failed', 'Unable to update setting right now. Please try again.');
+      }
     }
   };
 

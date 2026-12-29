@@ -226,6 +226,28 @@ const presenceSchema = z.object({
   showOnlineStatus: z.boolean().optional(),
 });
 
+const settingsSchema = z.object({
+  matchAlerts: z.boolean().optional(),
+  messageAlerts: z.boolean().optional(),
+  interestAlerts: z.boolean().optional(),
+  showOnlineStatus: z.boolean().optional(),
+  hideContactUntilMatch: z.boolean().optional(),
+  blurPhotosUntilMatch: z.boolean().optional(),
+  discoverableProfile: z.boolean().optional(),
+  verifiedMessagesOnly: z.boolean().optional(),
+});
+
+const SETTINGS_SELECT = {
+  matchAlerts: true,
+  messageAlerts: true,
+  interestAlerts: true,
+  showOnlineStatus: true,
+  hideContactUntilMatch: true,
+  blurPhotosUntilMatch: true,
+  discoverableProfile: true,
+  verifiedMessagesOnly: true,
+} as const;
+
 router.patch(
   '/me/presence',
   requireAuth,
@@ -257,6 +279,49 @@ router.patch(
     res.json({
       success: true,
       data: updated ?? { isOnline: Boolean(body.isOnline), showOnlineStatus: body.showOnlineStatus ?? true },
+    });
+  }
+);
+
+router.get('/me/settings', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const settings = await prisma.profile.findUnique({
+    where: { userId: req.auth!.userId },
+    select: SETTINGS_SELECT,
+  });
+
+  if (!settings) {
+    throw new ApiError(404, 'Profile not found');
+  }
+
+  res.json({ success: true, data: settings });
+});
+
+router.patch(
+  '/me/settings',
+  requireAuth,
+  validateBody(settingsSchema),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as z.infer<typeof settingsSchema>;
+
+    const existing = await prisma.profile.findUnique({
+      where: { userId: req.auth!.userId },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new ApiError(404, 'Profile not found');
+    }
+
+    const updated = await prisma.profile.update({
+      where: { userId: req.auth!.userId },
+      data: body,
+      select: SETTINGS_SELECT,
+    });
+
+    res.json({
+      success: true,
+      message: 'Settings updated',
+      data: updated,
     });
   }
 );
@@ -539,6 +604,7 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
   const profiles = await prisma.profile.findMany({
     where: {
       userId: { notIn: [req.auth!.userId, ...blockedUserIds, ...ignoredUserIds] },
+      discoverableProfile: true,
       user: {
         isActive: true,
         isBanned: false,
@@ -690,6 +756,8 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res: Response)
       user: {
         select: {
           id: true,
+          email: true,
+          phone: true,
           isVerified: true,
           isEmailVerified: true,
           isPhoneVerified: true,
@@ -704,19 +772,59 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res: Response)
     throw new ApiError(404, 'Profile not found');
   }
 
-  if (profile.userId !== req.auth!.userId) {
+  const isOwnProfile = profile.userId === req.auth!.userId;
+
+  if (!isOwnProfile) {
     await prisma.profile.update({
       where: { id: profile.id },
       data: { profileViews: { increment: 1 } },
     });
+
+    const acceptedInterest = await prisma.matchInterest.findFirst({
+      where: {
+        status: 'ACCEPTED',
+        OR: [
+          { senderId: req.auth!.userId, receiverId: profile.userId },
+          { senderId: profile.userId, receiverId: req.auth!.userId },
+        ],
+      },
+      select: { id: true },
+    });
+
+    const isConnected = Boolean(acceptedInterest);
+    const isContactHidden = Boolean(profile.hideContactUntilMatch && !isConnected);
+    const isPhotosProtected = Boolean(profile.blurPhotosUntilMatch && !isConnected);
+
+    res.json({
+      success: true,
+      data: {
+        ...profile,
+        isOnline: Boolean(profile.isOnline && profile.showOnlineStatus),
+        user: profile.user
+          ? {
+              ...profile.user,
+              email: isContactHidden ? null : profile.user.email,
+              phone: isContactHidden ? null : profile.user.phone,
+            }
+          : undefined,
+        photos: isPhotosProtected ? profile.photos.slice(0, 1) : profile.photos,
+        isConnected,
+        isContactHidden,
+        isPhotosProtected,
+      },
+    });
+    return;
   }
 
-  const visibleProfile =
-    profile.userId === req.auth!.userId
-      ? profile
-      : { ...profile, isOnline: Boolean(profile.isOnline && profile.showOnlineStatus) };
-
-  res.json({ success: true, data: visibleProfile });
+  res.json({
+    success: true,
+    data: {
+      ...profile,
+      isConnected: true,
+      isContactHidden: false,
+      isPhotosProtected: false,
+    },
+  });
 });
 
 export default router;

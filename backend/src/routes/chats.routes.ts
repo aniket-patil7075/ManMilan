@@ -286,7 +286,7 @@ router.post(
       throw new ApiError(403, 'Messaging is unavailable because a block is active');
     }
 
-    const [isRecipientMutedSender, senderProfile] = await Promise.all([
+    const [isRecipientMutedSender, senderProfile, senderUser, recipientProfile] = await Promise.all([
       prisma.mutedUser.findUnique({
         where: {
           userId_mutedUserId: {
@@ -300,7 +300,22 @@ router.post(
         where: { userId },
         select: { displayName: true },
       }),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { isVerified: true },
+      }),
+      prisma.profile.findUnique({
+        where: { userId: recipientId },
+        select: { messageAlerts: true, verifiedMessagesOnly: true },
+      }),
     ]);
+
+    if (recipientProfile?.verifiedMessagesOnly && !senderUser?.isVerified) {
+      throw new ApiError(403, 'This member only accepts messages from verified profiles');
+    }
+
+    const shouldNotifyRecipient =
+      !isRecipientMutedSender && (recipientProfile?.messageAlerts ?? true);
 
     const pushTitle = senderProfile?.displayName
       ? `Message from ${senderProfile.displayName}`
@@ -321,7 +336,7 @@ router.post(
         data: { lastMessageAt: new Date() },
       });
 
-      if (!isRecipientMutedSender) {
+      if (shouldNotifyRecipient) {
         await tx.notification.create({
           data: {
             userId: recipientId,
@@ -336,7 +351,7 @@ router.post(
       return created;
     });
 
-    if (!isRecipientMutedSender) {
+    if (shouldNotifyRecipient) {
       void sendPushToUsers({
         userIds: [recipientId],
         title: pushTitle,

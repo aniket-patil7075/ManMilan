@@ -83,7 +83,7 @@ export const MatchesSkeleton: React.FC = () => {
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.listPad}>
-      {[0, 1, 2, 3, 4].map(idx => (
+      {[0, 1, 2, 3].map(idx => (
         <View
           key={idx}
           style={[
@@ -95,16 +95,22 @@ export const MatchesSkeleton: React.FC = () => {
           ]}
         >
           <View style={styles.row}>
-            <SkeletonBox width={76} height={92} borderRadius={16} />
+            <SkeletonBox width={96} height={118} borderRadius={16} />
             <View style={styles.flexCol}>
-              <SkeletonBox width="60%" height={17} borderRadius={6} />
-              <SkeletonBox width="45%" height={13} borderRadius={6} style={styles.mt8} />
-              <SkeletonBox width="75%" height={13} borderRadius={6} style={styles.mt8} />
+              <SkeletonBox width="62%" height={17} borderRadius={6} />
+              <SkeletonBox width="48%" height={13} borderRadius={6} style={styles.mt8} />
+              <SkeletonBox width="78%" height={13} borderRadius={6} style={styles.mt8} />
               <View style={styles.chipRow}>
-                <SkeletonBox width={72} height={22} borderRadius={11} />
-                <SkeletonBox width={64} height={22} borderRadius={11} />
+                <SkeletonBox width={70} height={22} borderRadius={8} />
+                <SkeletonBox width={64} height={22} borderRadius={8} />
               </View>
             </View>
+          </View>
+
+          <View style={styles.twoBtnRow}>
+            <SkeletonBox width="68%" height={40} borderRadius={13} tone="accent" />
+            <SkeletonBox width={40} height={40} borderRadius={13} />
+            <SkeletonBox width={40} height={40} borderRadius={13} />
           </View>
         </View>
       ))}
@@ -150,18 +156,27 @@ export const ChatsSkeleton: React.FC = () => {
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.chatsPad}>
-      {[0, 1, 2, 3, 4, 5, 6].map(idx => (
+      {[0, 1, 2, 3, 4, 5].map(idx => (
         <View
           key={idx}
-          style={[styles.chatRow, { borderBottomColor: isDark ? colors.borderSubtle : '#F3F4F6' }]}
+          style={[
+            styles.card,
+            {
+              backgroundColor: isDark ? colors.surface : '#FFFFFF',
+              borderColor: isDark ? colors.borderSubtle : '#F3F4F6',
+              marginBottom: 10,
+            },
+          ]}
         >
-          <SkeletonCircle size={54} />
-          <View style={styles.flexCol}>
-            <View style={styles.rowBetween}>
-              <SkeletonBox width="44%" height={15} borderRadius={6} />
-              <SkeletonBox width={44} height={12} borderRadius={6} />
+          <View style={styles.row}>
+            <SkeletonCircle size={54} />
+            <View style={styles.flexCol}>
+              <View style={styles.rowBetween}>
+                <SkeletonBox width="44%" height={15} borderRadius={6} />
+                <SkeletonBox width={44} height={12} borderRadius={6} />
+              </View>
+              <SkeletonBox width="74%" height={13} borderRadius={6} style={styles.mt10} />
             </View>
-            <SkeletonBox width="74%" height={13} borderRadius={6} style={styles.mt10} />
           </View>
         </View>
       ))}

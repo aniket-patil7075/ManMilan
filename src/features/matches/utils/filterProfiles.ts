@@ -5,6 +5,8 @@ export interface FilterableProfile {
   age: number;
   location?: string;
   religion?: string;
+  caste?: string;
+  nativeDistrict?: string;
   maritalStatus?: string;
   height?: string;
   education?: string;
@@ -110,6 +112,12 @@ export function buildDiscoverParams(filters: FilterCriteria, search?: string): D
     ...(cityToken ? { location: cityToken } : {}),
     distance: filters.distance,
     ...(filters.religion && filters.religion !== 'Any' ? { religion: filters.religion } : {}),
+    ...(filters.caste && !['Any', 'Open to Any'].includes(filters.caste)
+      ? { caste: filters.caste }
+      : {}),
+    ...(filters.nativeDistrict && filters.nativeDistrict !== 'Any'
+      ? { nativeDistrict: filters.nativeDistrict }
+      : {}),
     ...(filters.maritalStatus && filters.maritalStatus !== 'Any'
       ? { maritalStatus: filters.maritalStatus }
       : {}),
@@ -144,6 +152,14 @@ export function matchesAllCriteria(item: FilterableProfile, filters: FilterCrite
 
   if (filters.religion && filters.religion !== 'Any' && item.religion) {
     if (item.religion.toLowerCase() !== filters.religion.toLowerCase()) return false;
+  }
+
+  if (
+    filters.caste &&
+    !['any', 'open to any'].includes(filters.caste.toLowerCase()) &&
+    item.caste
+  ) {
+    if (!item.caste.toLowerCase().includes(filters.caste.toLowerCase())) return false;
   }
 
   if (filters.maritalStatus && filters.maritalStatus !== 'Any' && item.maritalStatus) {

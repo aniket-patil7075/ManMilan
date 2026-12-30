@@ -36,27 +36,29 @@ interface WelcomeSlide {
 const WELCOME_SLIDES: WelcomeSlide[] = [
   {
     id: 'discover',
-    badge: 'CURATED MATCHMAKING',
+    badge: 'TRUSTED MARATHI MATRIMONY',
     icon: 'heart',
-    title: 'Discover Your\nIdeal Partner',
+    title: 'Discover Your\nIdeal Life Partner',
     subtitle:
-      'Find meaningful, compatible matches tailored to your values, culture, and lifestyle.',
+      'Find meaningful, compatible Marathi matches tailored to your family values, culture, and lifestyle.',
     image: require('@/assets/images/onboarding-bg.jpg'),
   },
   {
     id: 'verified',
     badge: '100% VERIFIED PROFILES',
     icon: 'shield-checkmark',
-    title: 'Verified Profiles,\nReal Connections',
-    subtitle: 'Every member is ID and mobile verified for a safe, genuine matrimony experience.',
+    title: 'Verified Profiles,\nTrusted Families',
+    subtitle:
+      'Every member is ID and mobile verified for a safe, authentic Marathi matrimony experience.',
     image: { uri: USER_PROFILE_PHOTOS[0] },
   },
   {
     id: 'connect',
-    badge: 'PRIVATE & SECURE',
+    badge: 'PATRIKA & PRIVACY FIRST',
     icon: 'chatbubbles',
     title: 'Start Conversations\nEffortlessly',
-    subtitle: 'Break the ice with smart prompts and connect privately with your matches.',
+    subtitle:
+      'Check Gun Milan compatibility, connect with families, and chat privately with your matches.',
     image: { uri: USER_PROFILE_PHOTOS[2] },
   },
 ];

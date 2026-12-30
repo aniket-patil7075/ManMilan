@@ -33,6 +33,7 @@ const DEFAULT_FILTERS: FilterCriteria = {
   minAge: 22,
   maxAge: 32,
   religion: 'Any',
+  caste: 'Any',
   maritalStatus: 'Any',
   height: 'Any',
   education: 'Any',
@@ -50,16 +51,19 @@ const MIN_AGE_LIMIT = 18;
 const MAX_AGE_LIMIT = 50;
 const THUMB_SIZE = 22;
 
-const RELIGION_OPTIONS = [
+const CASTE_FILTER_OPTIONS = [
   'Any',
-  'Hindu',
-  'Muslim',
-  'Sikh',
-  'Christian',
-  'Jain',
-  'Buddhist',
-  'Parsi',
+  'Maratha',
+  '96 Kuli Maratha',
+  'Brahmin - Deshastha',
+  'Brahmin - Kokanastha',
+  'Kunbi',
+  'Mali',
+  'CKP',
+  'Lingayat',
+  'Mahar / Neo-Buddhist',
 ];
+const RELIGION_OPTIONS = ['Any', 'Hindu', 'Buddhist', 'Jain', 'Muslim', 'Christian', 'Sikh'];
 const MARITAL_STATUS_OPTIONS = ['Any', 'Never Married', 'Divorced', 'Awaiting Divorce', 'Widowed'];
 const HEIGHT_OPTIONS = ['Any', '5\'0" - 5\'4"', '5\'5" - 5\'8"', '5\'9" - 6\'0"', '6\'1"+'];
 const EDUCATION_OPTIONS = ['Any', 'Bachelors', 'Masters', 'Doctorate', 'CA / CS', 'Medical'];
@@ -74,7 +78,7 @@ const PROFESSION_OPTIONS = [
 ];
 const INCOME_OPTIONS = ['Any', '₹5L - ₹10L', '₹10L - ₹20L', '₹20L - ₹50L', '₹50L+'];
 const DIET_OPTIONS = ['Any', 'Vegetarian', 'Non-Veg', 'Eggetarian', 'Vegan', 'Jain'];
-const LOCATION_QUICK_OPTIONS = ['All Cities', 'New Delhi', 'Mumbai', 'Bengaluru', 'Pune'];
+const LOCATION_QUICK_OPTIONS = ['All Cities', 'Pune', 'Mumbai', 'Thane', 'Nashik', 'Kolhapur'];
 const DISTANCE_PRESETS = [15, 30, 50, 100];
 const AGE_PRESETS = [
   { label: '21-25', min: 21, max: 25 },
@@ -100,6 +104,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
   const minAge = draftOverrides.minAge ?? initialFilters.minAge ?? DEFAULT_FILTERS.minAge;
   const maxAge = draftOverrides.maxAge ?? initialFilters.maxAge ?? DEFAULT_FILTERS.maxAge;
   const religion = draftOverrides.religion ?? initialFilters.religion ?? 'Any';
+  const caste = draftOverrides.caste ?? initialFilters.caste ?? 'Any';
   const maritalStatus = draftOverrides.maritalStatus ?? initialFilters.maritalStatus ?? 'Any';
   const height = draftOverrides.height ?? initialFilters.height ?? 'Any';
   const education = draftOverrides.education ?? initialFilters.education ?? 'Any';
@@ -115,6 +120,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
   const setMinAge = (val: number) => setDraftOverrides(prev => ({ ...prev, minAge: val }));
   const setMaxAge = (val: number) => setDraftOverrides(prev => ({ ...prev, maxAge: val }));
   const setReligion = (val: string) => setDraftOverrides(prev => ({ ...prev, religion: val }));
+  const setCaste = (val: string) => setDraftOverrides(prev => ({ ...prev, caste: val }));
   const setMaritalStatus = (val: string) =>
     setDraftOverrides(prev => ({ ...prev, maritalStatus: val }));
   const setHeight = (val: string) => setDraftOverrides(prev => ({ ...prev, height: val }));
@@ -185,6 +191,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
       minAge,
       maxAge,
       religion,
+      caste,
       maritalStatus,
       height,
       education,
@@ -204,6 +211,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
     if (distance !== DEFAULT_FILTERS.distance) count++;
     if (minAge !== DEFAULT_FILTERS.minAge || maxAge !== DEFAULT_FILTERS.maxAge) count++;
     if (religion && religion !== 'Any') count++;
+    if (caste && caste !== 'Any') count++;
     if (maritalStatus && maritalStatus !== 'Any') count++;
     if (height && height !== 'Any') count++;
     if (education && education !== 'Any') count++;
@@ -220,6 +228,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
     minAge,
     maxAge,
     religion,
+    caste,
     maritalStatus,
     height,
     education,
@@ -442,7 +451,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
                 <TextInput
                   value={location}
                   onChangeText={setLocation}
-                  placeholder="All Cities (e.g., New Delhi, Mumbai)"
+                  placeholder="All Cities (e.g., Pune, Mumbai)"
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { color: colors.text }]}
                 />
@@ -710,6 +719,24 @@ export const FilterModal: React.FC<FilterModalProps> = ({
               ]}
             />
 
+            {/* 4b. Marathi Caste / Samaj */}
+            <View style={styles.section}>
+              <View style={styles.sectionTitleWithIcon}>
+                <Ionicons name="people-outline" size={17} color="#FD4C82" />
+                <Text style={[styles.sectionLabel, { color: colors.text }]}>
+                  Caste / Marathi Samaj
+                </Text>
+              </View>
+              {renderChipGroup(CASTE_FILTER_OPTIONS, caste, setCaste)}
+            </View>
+
+            <View
+              style={[
+                styles.divider,
+                { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#F3F4F6' },
+              ]}
+            />
+
             {/* 5. Marital Status */}
             <View style={styles.section}>
               <View style={styles.sectionTitleWithIcon}>
@@ -873,11 +900,11 @@ export const FilterModal: React.FC<FilterModalProps> = ({
                   <View style={styles.toggleHeaderRow}>
                     <Ionicons name="star" size={18} color="#F59E0B" />
                     <Text style={[styles.toggleTitle, { color: colors.text }]}>
-                      Kundli / Horoscope Match
+                      Patrika / Gun Milan Match
                     </Text>
                   </View>
                   <Text style={[styles.toggleSubtitle, { color: colors.textSecondary }]}>
-                    Prioritize high Guna matching score (18+ Gunas)
+                    Verify Gotra, Nadi & Manglik horoscope compatibility
                   </Text>
                 </View>
                 <Switch

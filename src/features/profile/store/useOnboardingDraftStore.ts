@@ -19,10 +19,23 @@ export interface OnboardingDraft {
   height: string;
   religion: string;
   caste: string;
+  subCaste: string;
   motherTongue: string;
   diet: string;
   currentCity: string;
   hometown: string;
+  nativeDistrict: string;
+  gotra: string;
+  devak: string;
+  kuldaiwat: string;
+  mamaSurname: string;
+  rashi: string;
+  nakshatra: string;
+  nadi: string;
+  gan: string;
+  manglikStatus: string;
+  birthTime: string;
+  birthPlace: string;
   displayName: string;
   profileImageUri: string | null;
   bio: string;
@@ -62,12 +75,25 @@ const INITIAL_DRAFT: OnboardingDraft = {
   workLocation: '',
   maritalStatus: 'Never Married',
   height: '',
-  religion: '',
+  religion: 'Hindu',
   caste: '',
-  motherTongue: '',
+  subCaste: '',
+  motherTongue: 'Marathi',
   diet: 'Vegetarian',
   currentCity: '',
   hometown: '',
+  nativeDistrict: '',
+  gotra: '',
+  devak: '',
+  kuldaiwat: '',
+  mamaSurname: '',
+  rashi: '',
+  nakshatra: '',
+  nadi: '',
+  gan: '',
+  manglikStatus: '',
+  birthTime: '',
+  birthPlace: '',
   displayName: '',
   profileImageUri: null,
   bio: '',
@@ -82,7 +108,7 @@ const INITIAL_DRAFT: OnboardingDraft = {
   preferredHeight: '5\' 2" - 5\' 8"',
   preferredEducation: 'Graduate / Post-Graduate',
   preferredDiet: 'Vegetarian / Eggetarian',
-  preferredCities: 'Bangalore, Delhi NCR, Mumbai, Pune',
+  preferredCities: 'Pune, Mumbai, Thane, Nashik',
 };
 
 /**

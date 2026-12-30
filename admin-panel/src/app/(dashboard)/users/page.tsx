@@ -300,9 +300,23 @@ export default function UsersManagementPage() {
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5">
-                <span className="text-slate-400 block">Religion</span>
+                <span className="text-slate-400 block">Religion & Caste</span>
                 <span className="font-semibold text-slate-900 dark:text-white">
-                  {selectedUser.profile?.religion || 'N/A'}
+                  {[
+                    selectedUser.profile?.religion,
+                    selectedUser.profile?.caste,
+                    selectedUser.profile?.subCaste,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ') || 'N/A'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5">
+                <span className="text-slate-400 block">Mother Tongue & Origin</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {[selectedUser.profile?.motherTongue, selectedUser.profile?.nativeDistrict]
+                    .filter(Boolean)
+                    .join(' • ') || 'N/A'}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5">
@@ -315,6 +329,14 @@ export default function UsersManagementPage() {
                 <span className="text-slate-400 block">Annual Income</span>
                 <span className="font-semibold text-slate-900 dark:text-white">
                   {selectedUser.profile?.annualIncome || 'N/A'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5">
+                <span className="text-slate-400 block">Patrika (Rashi / Manglik)</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {[selectedUser.profile?.rashi, selectedUser.profile?.manglikStatus]
+                    .filter(Boolean)
+                    .join(' • ') || 'Not shared'}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5">

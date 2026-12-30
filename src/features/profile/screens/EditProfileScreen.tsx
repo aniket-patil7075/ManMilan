@@ -5,7 +5,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LOGGED_IN_USER_PHOTO } from '@/constants';
+import {
+  GAN_OPTIONS,
+  HEIGHT_OPTIONS,
+  LOGGED_IN_USER_PHOTO,
+  MAHARASHTRA_DISTRICTS,
+  MANGLIK_STATUS_OPTIONS,
+  MARATHI_CASTE_OPTIONS,
+  MARATHI_MOTHER_TONGUE_OPTIONS,
+  MARATHI_RELIGION_OPTIONS,
+  NADI_OPTIONS,
+  NAKSHATRA_OPTIONS,
+  RASHI_OPTIONS,
+} from '@/constants';
 import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { profilesApi } from '@/services/api/manmilanApi';
@@ -13,47 +25,10 @@ import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { InlineButtonSkeleton } from '@/components/loaders/SkeletonLoader';
 import { CustomTextInput } from '@/components/inputs/CustomTextInput';
 import { CustomSelectField } from '@/components/inputs/CustomSelectField';
+import { CustomDatePickerField } from '@/components/inputs/CustomDatePickerField';
 import { useOnboardingDraftStore } from '../store/useOnboardingDraftStore';
 
-const HEIGHT_OPTIONS = [
-  '4\' 10" (147 cm)',
-  '5\' 0" (152 cm)',
-  '5\' 2" (157 cm)',
-  '5\' 4" (162 cm)',
-  '5\' 6" (168 cm)',
-  '5\' 8" (173 cm)',
-  '5\' 10" (178 cm)',
-  '6\' 0" (183 cm)',
-  '6\' 2" (188 cm)',
-  '6\' 4"+ (193+ cm)',
-];
-
 const MARITAL_OPTIONS = ['Never Married', 'Divorced', 'Awaiting Divorce', 'Widowed'];
-
-const RELIGION_OPTIONS = [
-  'Hindu',
-  'Muslim',
-  'Sikh',
-  'Christian',
-  'Jain',
-  'Buddhist',
-  'Parsi',
-  'Other',
-];
-
-const MOTHER_TONGUE_OPTIONS = [
-  'Hindi',
-  'English',
-  'Marathi',
-  'Punjabi',
-  'Gujarati',
-  'Tamil',
-  'Telugu',
-  'Kannada',
-  'Bengali',
-  'Malayalam',
-  'Other',
-];
 
 const DIET_OPTIONS = ['Vegetarian', 'Non-Veg', 'Eggetarian', 'Vegan', 'Jain'];
 
@@ -136,12 +111,25 @@ export const EditProfileScreen: React.FC = () => {
   const [dateOfBirth, setDateOfBirth] = useState(draft.dateOfBirth || '');
   const [height, setHeight] = useState(draft.height || '');
   const [maritalStatus, setMaritalStatus] = useState(draft.maritalStatus || 'Never Married');
-  const [religion, setReligion] = useState(draft.religion || '');
+  const [religion, setReligion] = useState(draft.religion || 'Hindu');
   const [caste, setCaste] = useState(draft.caste || '');
-  const [motherTongue, setMotherTongue] = useState(draft.motherTongue || '');
+  const [subCaste, setSubCaste] = useState(draft.subCaste || '');
+  const [motherTongue, setMotherTongue] = useState(draft.motherTongue || 'Marathi');
   const [diet, setDiet] = useState(draft.diet || 'Vegetarian');
   const [currentCity, setCurrentCity] = useState(draft.currentCity || '');
   const [hometown, setHometown] = useState(draft.hometown || '');
+  const [nativeDistrict, setNativeDistrict] = useState(draft.nativeDistrict || '');
+  const [gotra, setGotra] = useState(draft.gotra || '');
+  const [devak, setDevak] = useState(draft.devak || '');
+  const [kuldaiwat, setKuldaiwat] = useState(draft.kuldaiwat || '');
+  const [mamaSurname, setMamaSurname] = useState(draft.mamaSurname || '');
+  const [rashi, setRashi] = useState(draft.rashi || '');
+  const [nakshatra, setNakshatra] = useState(draft.nakshatra || '');
+  const [nadi, setNadi] = useState(draft.nadi || '');
+  const [gan, setGan] = useState(draft.gan || '');
+  const [manglikStatus, setManglikStatus] = useState(draft.manglikStatus || '');
+  const [birthTime, setBirthTime] = useState(draft.birthTime || '');
+  const [birthPlace, setBirthPlace] = useState(draft.birthPlace || '');
   const [bio, setBio] = useState(draft.bio || '');
   const [avatarUri, setAvatarUri] = useState<string | null>(draft.profileImageUri);
 
@@ -168,7 +156,7 @@ export const EditProfileScreen: React.FC = () => {
   );
   const [prefDiet, setPrefDiet] = useState(draft.preferredDiet || 'Vegetarian / Eggetarian');
   const [prefCities, setPrefCities] = useState(
-    draft.preferredCities || 'Bangalore, Delhi NCR, Mumbai, Pune'
+    draft.preferredCities || 'Pune, Mumbai, Thane, Nashik'
   );
 
   const [isSaving, setIsSaving] = useState(false);
@@ -188,12 +176,25 @@ export const EditProfileScreen: React.FC = () => {
         setDateOfBirth(remote.dateOfBirth || '');
         setHeight(remote.height || '');
         setMaritalStatus(remote.maritalStatus || 'Never Married');
-        setReligion(remote.religion || '');
+        setReligion(remote.religion || 'Hindu');
         setCaste(remote.caste || '');
-        setMotherTongue(remote.motherTongue || '');
+        setSubCaste(remote.subCaste || '');
+        setMotherTongue(remote.motherTongue || 'Marathi');
         setDiet(remote.diet || 'Vegetarian');
         setCurrentCity(remote.currentCity || '');
         setHometown(remote.hometown || '');
+        setNativeDistrict(remote.nativeDistrict || '');
+        setGotra(remote.gotra || '');
+        setDevak(remote.devak || '');
+        setKuldaiwat(remote.kuldaiwat || '');
+        setMamaSurname(remote.mamaSurname || '');
+        setRashi(remote.rashi || '');
+        setNakshatra(remote.nakshatra || '');
+        setNadi(remote.nadi || '');
+        setGan(remote.gan || '');
+        setManglikStatus(remote.manglikStatus || '');
+        setBirthTime(remote.birthTime || '');
+        setBirthPlace(remote.birthPlace || '');
         setBio(remote.bio || '');
         if (remote.avatarUrl) setAvatarUri(remote.avatarUrl);
 
@@ -302,10 +303,23 @@ export const EditProfileScreen: React.FC = () => {
       maritalStatus,
       religion,
       caste: caste.trim(),
+      subCaste: subCaste.trim(),
       motherTongue,
       diet,
       currentCity: currentCity.trim(),
       hometown: hometown.trim(),
+      nativeDistrict: nativeDistrict.trim(),
+      gotra: gotra.trim(),
+      devak: devak.trim(),
+      kuldaiwat: kuldaiwat.trim(),
+      mamaSurname: mamaSurname.trim(),
+      rashi,
+      nakshatra,
+      nadi,
+      gan,
+      manglikStatus,
+      birthTime: birthTime.trim(),
+      birthPlace: birthPlace.trim(),
       bio: bio.trim(),
       profileImageUri: avatarUri,
       highestDegree,
@@ -340,10 +354,23 @@ export const EditProfileScreen: React.FC = () => {
           maritalStatus,
           ...(religion ? { religion } : {}),
           ...(caste.trim() ? { caste: caste.trim() } : {}),
+          ...(subCaste.trim() ? { subCaste: subCaste.trim() } : {}),
           ...(motherTongue ? { motherTongue } : {}),
           ...(diet ? { diet } : {}),
           ...(currentCity.trim() ? { currentCity: currentCity.trim() } : {}),
           ...(hometown.trim() ? { hometown: hometown.trim() } : {}),
+          ...(nativeDistrict.trim() ? { nativeDistrict: nativeDistrict.trim() } : {}),
+          ...(gotra.trim() ? { gotra: gotra.trim() } : {}),
+          ...(devak.trim() ? { devak: devak.trim() } : {}),
+          ...(kuldaiwat.trim() ? { kuldaiwat: kuldaiwat.trim() } : {}),
+          ...(mamaSurname.trim() ? { mamaSurname: mamaSurname.trim() } : {}),
+          ...(rashi ? { rashi } : {}),
+          ...(nakshatra ? { nakshatra } : {}),
+          ...(nadi ? { nadi } : {}),
+          ...(gan ? { gan } : {}),
+          ...(manglikStatus ? { manglikStatus } : {}),
+          ...(birthTime.trim() ? { birthTime: birthTime.trim() } : {}),
+          ...(birthPlace.trim() ? { birthPlace: birthPlace.trim() } : {}),
           ...(bio.trim() ? { bio: bio.trim() } : {}),
           ...(highestDegree ? { highestDegree } : {}),
           ...(college.trim() ? { college: college.trim() } : {}),
@@ -557,11 +584,11 @@ export const EditProfileScreen: React.FC = () => {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Personal & Background</Text>
           </View>
 
-          <CustomTextInput
+          <CustomDatePickerField
             label="Date of Birth"
             value={dateOfBirth}
-            onChangeText={setDateOfBirth}
-            placeholder="DD/MM/YYYY"
+            onSelect={setDateOfBirth}
+            placeholder="Select date of birth"
           />
 
           <CustomSelectField
@@ -583,22 +610,30 @@ export const EditProfileScreen: React.FC = () => {
           <CustomSelectField
             label="Religion"
             value={religion}
-            options={RELIGION_OPTIONS}
+            options={MARATHI_RELIGION_OPTIONS}
             onSelect={setReligion}
             placeholder="Select religion"
           />
 
-          <CustomTextInput
-            label="Caste / Community (Optional)"
+          <CustomSelectField
+            label="Caste / Community"
             value={caste}
-            onChangeText={setCaste}
-            placeholder="e.g., Maratha, Brahmin, Kayastha"
+            options={MARATHI_CASTE_OPTIONS}
+            onSelect={setCaste}
+            placeholder="Select Marathi caste / samaj"
+          />
+
+          <CustomTextInput
+            label="Sub-Caste (Optional)"
+            value={subCaste}
+            onChangeText={setSubCaste}
+            placeholder="e.g., 96 Kuli, Deshastha, Chitpavan"
           />
 
           <CustomSelectField
             label="Mother Tongue"
             value={motherTongue}
-            options={MOTHER_TONGUE_OPTIONS}
+            options={MARATHI_MOTHER_TONGUE_OPTIONS}
             onSelect={setMotherTongue}
             placeholder="Select language"
           />
@@ -618,11 +653,19 @@ export const EditProfileScreen: React.FC = () => {
             placeholder="e.g., Pune, Maharashtra"
           />
 
+          <CustomSelectField
+            label="Native District (Mul Gaon)"
+            value={nativeDistrict}
+            options={MAHARASHTRA_DISTRICTS}
+            onSelect={setNativeDistrict}
+            placeholder="Select native district"
+          />
+
           <CustomTextInput
-            label="Hometown"
+            label="Hometown / Taluka"
             value={hometown}
             onChangeText={setHometown}
-            placeholder="e.g., Nashik, Maharashtra"
+            placeholder="e.g., Satara, Maharashtra"
           />
         </View>
 
@@ -755,6 +798,98 @@ export const EditProfileScreen: React.FC = () => {
             value={siblings}
             onChangeText={setSiblings}
             placeholder="e.g., 1 Younger Sister (Married)"
+          />
+
+          <CustomTextInput
+            label="Kuldaiwat (Family Deity)"
+            value={kuldaiwat}
+            onChangeText={setKuldaiwat}
+            placeholder="e.g., Khandoba (Jejuri), Tuljabhavani"
+          />
+
+          <CustomTextInput
+            label="Mama's Surname (Ajol)"
+            value={mamaSurname}
+            onChangeText={setMamaSurname}
+            placeholder="e.g., Patil, Deshpande"
+          />
+        </View>
+
+        {/* Patrika & Horoscope Details */}
+        <View style={[styles.card, { backgroundColor: cardBackground, borderColor: cardBorder }]}>
+          <View style={styles.sectionHeadingRow}>
+            <Ionicons name="moon-outline" size={18} color="#FD4C82" />
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              Patrika & Horoscope Details
+            </Text>
+          </View>
+
+          <CustomTextInput
+            label="Gotra"
+            value={gotra}
+            onChangeText={setGotra}
+            placeholder="e.g., Kashyap, Vasishtha, Bharadwaj"
+          />
+
+          <CustomTextInput
+            label="Devak"
+            value={devak}
+            onChangeText={setDevak}
+            placeholder="e.g., Suryaphul, Audumbar, Panchpalvi"
+          />
+
+          <CustomSelectField
+            label="Rashi (Moon Sign)"
+            value={rashi}
+            options={RASHI_OPTIONS}
+            onSelect={setRashi}
+            placeholder="Select Rashi"
+          />
+
+          <CustomSelectField
+            label="Nakshatra"
+            value={nakshatra}
+            options={NAKSHATRA_OPTIONS}
+            onSelect={setNakshatra}
+            placeholder="Select Nakshatra"
+          />
+
+          <CustomSelectField
+            label="Nadi"
+            value={nadi}
+            options={NADI_OPTIONS}
+            onSelect={setNadi}
+            placeholder="Select Nadi"
+          />
+
+          <CustomSelectField
+            label="Gan"
+            value={gan}
+            options={GAN_OPTIONS}
+            onSelect={setGan}
+            placeholder="Select Gan"
+          />
+
+          <CustomSelectField
+            label="Manglik Status"
+            value={manglikStatus}
+            options={MANGLIK_STATUS_OPTIONS}
+            onSelect={setManglikStatus}
+            placeholder="Select Manglik status"
+          />
+
+          <CustomTextInput
+            label="Birth Time"
+            value={birthTime}
+            onChangeText={setBirthTime}
+            placeholder="e.g., 07:35 AM"
+          />
+
+          <CustomTextInput
+            label="Birth Place"
+            value={birthPlace}
+            onChangeText={setBirthPlace}
+            placeholder="e.g., Pune, Maharashtra"
           />
         </View>
 

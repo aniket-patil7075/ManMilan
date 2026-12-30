@@ -84,12 +84,25 @@ export const MyProfileScreen: React.FC = () => {
           workLocation: remote.workLocation || '',
           maritalStatus: remote.maritalStatus || 'Never Married',
           height: remote.height || '',
-          religion: remote.religion || '',
+          religion: remote.religion || 'Hindu',
           caste: remote.caste || '',
-          motherTongue: remote.motherTongue || '',
+          subCaste: remote.subCaste || '',
+          motherTongue: remote.motherTongue || 'Marathi',
           diet: remote.diet || 'Vegetarian',
           currentCity: remote.currentCity || '',
           hometown: remote.hometown || '',
+          nativeDistrict: remote.nativeDistrict || '',
+          gotra: remote.gotra || '',
+          devak: remote.devak || '',
+          kuldaiwat: remote.kuldaiwat || '',
+          mamaSurname: remote.mamaSurname || '',
+          rashi: remote.rashi || '',
+          nakshatra: remote.nakshatra || '',
+          nadi: remote.nadi || '',
+          gan: remote.gan || '',
+          manglikStatus: remote.manglikStatus || '',
+          birthTime: remote.birthTime || '',
+          birthPlace: remote.birthPlace || '',
           college: remote.college || '',
           familyType: remote.familyType || 'Nuclear Family',
           familyValues: remote.familyValues || 'Moderate & Progressive',
@@ -108,12 +121,12 @@ export const MyProfileScreen: React.FC = () => {
       });
   }, [isAuthenticated, updateDraft, draft.email, draft.mobileNo]);
 
-  const profileName = draft.displayName.trim() || draft.fullName.trim() || 'Ashish Singh';
+  const profileName = draft.displayName.trim() || draft.fullName.trim() || 'Ashish Deshmukh';
   const avatarUri: ImageSource | string = {
     uri: draft.profileImageUri || LOGGED_IN_USER_PHOTO,
   };
   const profileOccupation = draft.occupation || 'Senior Software Engineer';
-  const profileCity = draft.currentCity || draft.workLocation || 'Bangalore, India';
+  const profileCity = draft.currentCity || draft.workLocation || 'Pune, Maharashtra';
   const profileBio =
     draft.bio.trim() ||
     'Passionate software engineer by day, foodie & travel enthusiast by night. Looking for an empathetic partner who values mutual respect, warm conversations, and a good sense of humor.';
@@ -580,16 +593,16 @@ export const MyProfileScreen: React.FC = () => {
               />
               <DetailRow
                 label="Mother Tongue"
-                value={draft.motherTongue || 'Hindi'}
+                value={draft.motherTongue || 'Marathi'}
                 isDark={isDark}
                 colors={colors}
               />
               <DetailRow
                 label="Religion & Caste"
                 value={
-                  draft.caste
-                    ? `${draft.religion || 'Hindu'}, ${draft.caste}`
-                    : draft.religion || 'Hindu, Rajput'
+                  [draft.religion || 'Hindu', draft.caste, draft.subCaste]
+                    .filter(Boolean)
+                    .join(', ') || 'Hindu, 96 Kuli Maratha'
                 }
                 isDark={isDark}
                 colors={colors}
@@ -602,8 +615,60 @@ export const MyProfileScreen: React.FC = () => {
               />
               <DetailRow label="Current City" value={profileCity} isDark={isDark} colors={colors} />
               <DetailRow
-                label="Hometown"
-                value={draft.hometown || 'Jamshedpur, Jharkhand'}
+                label="Native District"
+                value={draft.nativeDistrict || draft.hometown || 'Satara, Maharashtra'}
+                isLast
+                isDark={isDark}
+                colors={colors}
+              />
+            </View>
+          </View>
+        )}
+
+        {(activeTab === 'all' || activeTab === 'personal') && (
+          <View
+            style={[
+              styles.contentCard,
+              {
+                backgroundColor: cardBackground,
+                borderColor: cardBorder,
+              },
+            ]}
+          >
+            <View style={styles.cardHeaderRow}>
+              <View style={styles.cardTitleWithIcon}>
+                <Ionicons name="moon-outline" size={18} color="#FD4C82" />
+                <Text style={[styles.cardTitle, { color: colors.text }]}>Patrika & Horoscope</Text>
+              </View>
+              <Pressable onPress={() => router.push('/profile/edit' as never)}>
+                <Text style={styles.cardActionText}>Edit</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.detailsList}>
+              <DetailRow
+                label="Gotra / Devak"
+                value={[draft.gotra, draft.devak].filter(Boolean).join(' • ') || 'Not specified'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Rashi & Nakshatra"
+                value={
+                  [draft.rashi, draft.nakshatra].filter(Boolean).join(' • ') || 'Not specified'
+                }
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Nadi & Gan"
+                value={[draft.nadi, draft.gan].filter(Boolean).join(' • ') || 'Not specified'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Manglik Status"
+                value={draft.manglikStatus || 'Not specified'}
                 isLast
                 isDark={isDark}
                 colors={colors}
@@ -714,6 +779,18 @@ export const MyProfileScreen: React.FC = () => {
               <DetailRow
                 label="Siblings"
                 value={draft.siblings || '1 Younger Sister (Married)'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Kuldaiwat"
+                value={draft.kuldaiwat || 'Not specified'}
+                isDark={isDark}
+                colors={colors}
+              />
+              <DetailRow
+                label="Mama's Surname"
+                value={draft.mamaSurname || 'Not specified'}
                 isLast
                 isDark={isDark}
                 colors={colors}
@@ -767,7 +844,7 @@ export const MyProfileScreen: React.FC = () => {
               />
               <DetailRow
                 label="Preferred Cities"
-                value={draft.preferredCities || 'Bangalore, Delhi NCR, Mumbai, Pune'}
+                value={draft.preferredCities || 'Pune, Mumbai, Thane, Nashik'}
                 isLast
                 isDark={isDark}
                 colors={colors}

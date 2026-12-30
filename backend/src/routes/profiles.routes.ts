@@ -24,10 +24,23 @@ const updateProfileSchema = z.object({
   maritalStatus: z.string().optional(),
   religion: z.string().optional(),
   caste: z.string().optional(),
+  subCaste: z.string().optional(),
   motherTongue: z.string().optional(),
   diet: z.string().optional(),
   currentCity: z.string().optional(),
   hometown: z.string().optional(),
+  nativeDistrict: z.string().optional(),
+  gotra: z.string().optional(),
+  devak: z.string().optional(),
+  kuldaiwat: z.string().optional(),
+  mamaSurname: z.string().optional(),
+  rashi: z.string().optional(),
+  nakshatra: z.string().optional(),
+  nadi: z.string().optional(),
+  gan: z.string().optional(),
+  manglikStatus: z.string().optional(),
+  birthTime: z.string().optional(),
+  birthPlace: z.string().optional(),
   highestDegree: z.string().optional(),
   college: z.string().optional(),
   occupation: z.string().optional(),
@@ -497,9 +510,209 @@ router.put(
   }
 );
 
+interface DiscoverViewerContext {
+  gender: 'Male' | 'Female';
+  age: number | null;
+  religion: string | null;
+  caste: string | null;
+  subCaste: string | null;
+  motherTongue: string | null;
+  diet: string | null;
+  currentCity: string | null;
+  nativeDistrict: string | null;
+  gotra: string | null;
+  nadi: string | null;
+  manglikStatus: string | null;
+  preferredMinAge: number;
+  preferredMaxAge: number;
+  preferredDiet: string | null;
+  preferredCities: string[];
+}
+
+interface DiscoverCandidateInput {
+  userId: string;
+  age: number | null;
+  religion: string | null;
+  caste: string | null;
+  subCaste: string | null;
+  motherTongue: string | null;
+  diet: string | null;
+  currentCity: string | null;
+  nativeDistrict: string | null;
+  gotra: string | null;
+  nadi: string | null;
+  manglikStatus: string | null;
+  preferredMinAge: number;
+  preferredMaxAge: number;
+  avatarUrl: string | null;
+  isOnline: boolean;
+  isSpotlight: boolean;
+  completenessScore: number;
+  updatedAt: Date;
+  user: {
+    isVerified: boolean;
+    lastActiveAt: Date;
+  };
+}
+
+function normalizeToken(value?: string | null): string {
+  return (value || '').trim().toLowerCase();
+}
+
+function isManglikCompatible(a?: string | null, b?: string | null): boolean {
+  const normA = normalizeToken(a);
+  const normB = normalizeToken(b);
+  if (!normA || !normB || normA.includes('not sure') || normB.includes('not sure')) return true;
+  const aYes = normA.startsWith('yes');
+  const bYes = normB.startsWith('yes');
+  const aNo = normA.startsWith('no');
+  const bNo = normB.startsWith('no');
+  if ((aYes && bNo) || (aNo && bYes)) return false;
+  return true;
+}
+
+/**
+ * Computes an industry-style Marathi matrimony feed ranking score combining mutual partner
+ * preferences, caste/community & Patrika compatibility, recency, verification trust, and freshness.
+ */
+function scoreDiscoverCandidate(
+  candidate: DiscoverCandidateInput,
+  viewer: DiscoverViewerContext | null,
+  pendingUserIds: Set<string>
+): number {
+  let score = 0;
+
+  if (viewer) {
+    // One-way: candidate age fits viewer's partner preference
+    if (
+      candidate.age !== null &&
+      candidate.age >= viewer.preferredMinAge &&
+      candidate.age <= viewer.preferredMaxAge
+    ) {
+      score += 12;
+    }
+
+    // Two-way reverse check: viewer age fits candidate's partner preference
+    if (
+      viewer.age !== null &&
+      viewer.age >= candidate.preferredMinAge &&
+      viewer.age <= candidate.preferredMaxAge
+    ) {
+      score += 10;
+    }
+
+    if (
+      viewer.religion &&
+      candidate.religion &&
+      normalizeToken(viewer.religion) === normalizeToken(candidate.religion)
+    ) {
+      score += 8;
+    }
+
+    if (
+      viewer.caste &&
+      candidate.caste &&
+      normalizeToken(viewer.caste) === normalizeToken(candidate.caste)
+    ) {
+      score += 10;
+    }
+
+    if (
+      viewer.subCaste &&
+      candidate.subCaste &&
+      normalizeToken(viewer.subCaste) === normalizeToken(candidate.subCaste)
+    ) {
+      score += 4;
+    }
+
+    if (
+      viewer.motherTongue &&
+      candidate.motherTongue &&
+      normalizeToken(viewer.motherTongue) === normalizeToken(candidate.motherTongue)
+    ) {
+      score += 8;
+    }
+
+    const viewerDietPref = normalizeToken(viewer.preferredDiet || viewer.diet);
+    if (viewerDietPref && normalizeToken(candidate.diet) === viewerDietPref) {
+      score += 5;
+    }
+
+    const candidateCity = normalizeToken(candidate.currentCity);
+    const preferredCityMatch = viewer.preferredCities.some(
+      c => normalizeToken(c) === candidateCity
+    );
+    if (
+      candidateCity &&
+      (preferredCityMatch || normalizeToken(viewer.currentCity) === candidateCity)
+    ) {
+      score += 8;
+    }
+
+    if (
+      viewer.nativeDistrict &&
+      candidate.nativeDistrict &&
+      normalizeToken(viewer.nativeDistrict) === normalizeToken(candidate.nativeDistrict)
+    ) {
+      score += 6;
+    }
+
+    // Marathi Patrika / Gun Milan affinity
+    if (viewer.gotra && candidate.gotra) {
+      if (normalizeToken(viewer.gotra) === normalizeToken(candidate.gotra)) {
+        score -= 10;
+      } else {
+        score += 4;
+      }
+    }
+    if (viewer.nadi && candidate.nadi) {
+      if (normalizeToken(viewer.nadi) === normalizeToken(candidate.nadi)) {
+        score -= 8;
+      } else {
+        score += 5;
+      }
+    }
+    if (!isManglikCompatible(viewer.manglikStatus, candidate.manglikStatus)) {
+      score -= 8;
+    }
+  }
+
+  // Activity & responsiveness boost
+  if (candidate.isOnline) {
+    score += 12;
+  }
+  const hoursSinceActive = (Date.now() - candidate.user.lastActiveAt.getTime()) / 3_600_000;
+  if (hoursSinceActive <= 24) {
+    score += 13;
+  } else if (hoursSinceActive <= 168) {
+    score += 8;
+  } else if (hoursSinceActive <= 720) {
+    score += 3;
+  }
+
+  // Trust & profile quality signals
+  if (candidate.user.isVerified) score += 10;
+  if (candidate.avatarUrl) score += 6;
+  if (candidate.completenessScore >= 80) {
+    score += 5;
+  } else if (candidate.completenessScore >= 60) {
+    score += 2;
+  }
+
+  // Controlled Spotlight boost & unseen/freshness priority
+  if (candidate.isSpotlight) score += 10;
+  if (!pendingUserIds.has(candidate.userId)) score += 16;
+
+  return score;
+}
+
 router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const viewerUserId = req.auth!.userId;
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   const religion = typeof req.query.religion === 'string' ? req.query.religion : '';
+  const caste = typeof req.query.caste === 'string' ? req.query.caste.trim() : '';
+  const nativeDistrict =
+    typeof req.query.nativeDistrict === 'string' ? req.query.nativeDistrict.trim() : '';
   const maritalStatus = typeof req.query.maritalStatus === 'string' ? req.query.maritalStatus : '';
   const diet = typeof req.query.diet === 'string' ? req.query.diet : '';
   const rawLocation = typeof req.query.location === 'string' ? req.query.location.trim() : '';
@@ -507,11 +720,17 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
   const profession = typeof req.query.profession === 'string' ? req.query.profession : '';
   const heightFilter = typeof req.query.height === 'string' ? req.query.height : '';
   const incomeFilter = typeof req.query.income === 'string' ? req.query.income : '';
+  const requestedGender =
+    req.query.gender === 'Male' || req.query.gender === 'Female' ? req.query.gender : null;
   const verifiedOnly = req.query.verifiedOnly === 'true';
   const withPhotoOnly = req.query.withPhotoOnly === 'true';
   const kundliMatch = req.query.kundliMatch === 'true';
+  const includeIgnored = req.query.includeIgnored === 'true';
+  const includeConnected = req.query.includeConnected === 'true';
   const minAge = req.query.minAge ? Number(req.query.minAge) : undefined;
   const maxAge = req.query.maxAge ? Number(req.query.maxAge) : undefined;
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
 
   const locationToken =
     rawLocation && !['any', 'anywhere', 'all', 'all cities'].includes(rawLocation.toLowerCase())
@@ -526,14 +745,60 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
           ? [locationToken]
           : [];
 
-  let viewerReligion: string | null = null;
-  if (kundliMatch && (!religion || religion === 'Any')) {
-    const me = await prisma.profile.findUnique({
-      where: { userId: req.auth!.userId },
-      select: { religion: true },
-    });
-    viewerReligion = me?.religion || null;
-  }
+  const [viewerProfile, blockRows, ignoredRows, interestRows] = await Promise.all([
+    prisma.profile.findUnique({
+      where: { userId: viewerUserId },
+      select: {
+        gender: true,
+        age: true,
+        religion: true,
+        caste: true,
+        subCaste: true,
+        motherTongue: true,
+        diet: true,
+        currentCity: true,
+        nativeDistrict: true,
+        gotra: true,
+        nadi: true,
+        manglikStatus: true,
+        preferredMinAge: true,
+        preferredMaxAge: true,
+        preferredDiet: true,
+        preferredCities: true,
+      },
+    }),
+    prisma.report.findMany({
+      where: {
+        reason: 'BLOCKED_USER',
+        status: 'OPEN',
+        OR: [{ reporterId: viewerUserId }, { reportedUserId: viewerUserId }],
+      },
+      select: { reporterId: true, reportedUserId: true },
+    }),
+    includeIgnored
+      ? Promise.resolve([])
+      : prisma.ignoredProfile.findMany({
+          where: { userId: viewerUserId },
+          select: { targetUserId: true },
+        }),
+    prisma.matchInterest.findMany({
+      where: {
+        OR: [{ senderId: viewerUserId }, { receiverId: viewerUserId }],
+      },
+      select: { senderId: true, receiverId: true, status: true },
+    }),
+  ]);
+
+  const targetGender =
+    requestedGender ||
+    (viewerProfile?.gender === 'Male'
+      ? 'Female'
+      : viewerProfile?.gender === 'Female'
+        ? 'Male'
+        : undefined);
+
+  const viewerReligion =
+    kundliMatch && (!religion || religion === 'Any') ? viewerProfile?.religion || null : null;
 
   const eduTerms =
     education && education !== 'Any' ? EDUCATION_SYNONYMS[education] || [education] : [];
@@ -575,36 +840,31 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
     });
   }
 
-  const includeIgnored = req.query.includeIgnored === 'true';
-
-  const [blockRows, ignoredRows] = await Promise.all([
-    prisma.report.findMany({
-      where: {
-        reason: 'BLOCKED_USER',
-        status: 'OPEN',
-        OR: [{ reporterId: req.auth!.userId }, { reportedUserId: req.auth!.userId }],
-      },
-      select: { reporterId: true, reportedUserId: true },
-    }),
-    includeIgnored
-      ? Promise.resolve([])
-      : prisma.ignoredProfile.findMany({
-          where: { userId: req.auth!.userId },
-          select: { targetUserId: true },
-        }),
-  ]);
-
-  const blockedUserIds = Array.from(
-    new Set(
-      blockRows.flatMap(b => [b.reporterId, b.reportedUserId]).filter(uid => uid !== req.auth!.userId)
-    )
-  );
+  const blockedUserIds = blockRows
+    .flatMap(b => [b.reporterId, b.reportedUserId])
+    .filter(uid => uid !== viewerUserId);
   const ignoredUserIds = ignoredRows.map(item => item.targetUserId);
+
+  const excludedInterestIds: string[] = [];
+  const pendingUserIds = new Set<string>();
+  for (const row of interestRows) {
+    const otherId = row.senderId === viewerUserId ? row.receiverId : row.senderId;
+    if (row.status === 'PENDING') {
+      pendingUserIds.add(otherId);
+    } else if (!includeConnected && (row.status === 'ACCEPTED' || row.status === 'DECLINED')) {
+      excludedInterestIds.push(otherId);
+    }
+  }
+
+  const excludedUserIds = Array.from(
+    new Set([viewerUserId, ...blockedUserIds, ...ignoredUserIds, ...excludedInterestIds])
+  );
 
   const profiles = await prisma.profile.findMany({
     where: {
-      userId: { notIn: [req.auth!.userId, ...blockedUserIds, ...ignoredUserIds] },
+      userId: { notIn: excludedUserIds },
       discoverableProfile: true,
+      ...(targetGender ? { gender: targetGender } : {}),
       user: {
         isActive: true,
         isBanned: false,
@@ -624,10 +884,20 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
         : viewerReligion
           ? { religion: viewerReligion }
           : {}),
+      ...(caste && !['any', 'open to any'].includes(caste.toLowerCase())
+        ? { caste: { contains: caste, mode: 'insensitive' } }
+        : {}),
+      ...(nativeDistrict && !['any', 'all'].includes(nativeDistrict.toLowerCase())
+        ? {
+            OR: [
+              { nativeDistrict: { contains: nativeDistrict, mode: 'insensitive' } },
+              { hometown: { contains: nativeDistrict, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
       ...(maritalStatus && maritalStatus !== 'Any' ? { maritalStatus } : {}),
       ...(diet && diet !== 'Any' ? { diet } : {}),
       ...(withPhotoOnly ? { avatarUrl: { not: null } } : {}),
-      ...(kundliMatch ? { dateOfBirth: { not: null } } : {}),
       ...(andClauses.length > 0 ? { AND: andClauses } : {}),
     },
     include: {
@@ -635,7 +905,7 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
       photos: { orderBy: { sortOrder: 'asc' } },
     },
     orderBy: [{ isSpotlight: 'desc' }, { updatedAt: 'desc' }],
-    take: 100,
+    take: 200,
   });
 
   const heightBounds = heightFilter && heightFilter !== 'Any' ? parseHeightBounds(heightFilter) : null;
@@ -655,10 +925,38 @@ router.get('/discover', requireAuth, async (req: AuthenticatedRequest, res: Resp
           return false;
         }
       }
+      if (kundliMatch && viewerProfile) {
+        if (!p.dateOfBirth && !p.rashi && !p.nakshatra) return false;
+        if (
+          viewerProfile.gotra &&
+          p.gotra &&
+          normalizeToken(viewerProfile.gotra) === normalizeToken(p.gotra)
+        ) {
+          return false;
+        }
+        if (
+          viewerProfile.nadi &&
+          p.nadi &&
+          normalizeToken(viewerProfile.nadi) === normalizeToken(p.nadi)
+        ) {
+          return false;
+        }
+        if (!isManglikCompatible(viewerProfile.manglikStatus, p.manglikStatus)) {
+          return false;
+        }
+      }
       return true;
     })
-    .slice(0, 50)
     .map(p => ({
+      profile: p,
+      rankScore: scoreDiscoverCandidate(p, viewerProfile, pendingUserIds),
+    }))
+    .sort((a, b) => {
+      if (b.rankScore !== a.rankScore) return b.rankScore - a.rankScore;
+      return b.profile.updatedAt.getTime() - a.profile.updatedAt.getTime();
+    })
+    .slice(offset, offset + limit)
+    .map(({ profile: p }) => ({
       ...p,
       isOnline: Boolean(p.isOnline && p.showOnlineStatus),
     }));

@@ -16,6 +16,10 @@ export interface SingleFeedProfile {
   diet?: string;
   maritalStatus?: string;
   motherTongue?: string;
+  religion?: string;
+  caste?: string;
+  subCaste?: string;
+  nativeDistrict?: string;
   profileFor?: string;
   managedBy?: string;
   bio?: string;

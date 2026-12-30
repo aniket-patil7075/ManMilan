@@ -6,6 +6,14 @@ import { useTheme } from '@/theme';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { CustomSelectField } from '@/components/inputs/CustomSelectField';
 import { CustomTextInput } from '@/components/inputs/CustomTextInput';
+import {
+  HEIGHT_OPTIONS,
+  MAHARASHTRA_CITIES,
+  MAHARASHTRA_DISTRICTS,
+  MARATHI_CASTE_OPTIONS,
+  MARATHI_MOTHER_TONGUE_OPTIONS,
+  MARATHI_RELIGION_OPTIONS,
+} from '@/constants';
 import { OnboardingStepHeader } from '../components/OnboardingStepHeader';
 import { OnboardingStickyFooter } from '../components/OnboardingStickyFooter';
 import { useOnboardingDraftStore } from '../store/useOnboardingDraftStore';
@@ -18,44 +26,6 @@ export interface ProfileCreationStep3ScreenProps {
 
 const MARITAL_STATUS_OPTIONS = ['Never Married', 'Divorced', 'Awaiting Divorce', 'Widowed'];
 
-const HEIGHT_OPTIONS = [
-  '4\' 10" (147 cm)',
-  '5\' 0" (152 cm)',
-  '5\' 2" (157 cm)',
-  '5\' 4" (162 cm)',
-  '5\' 6" (168 cm)',
-  '5\' 8" (173 cm)',
-  '5\' 10" (178 cm)',
-  '6\' 0" (183 cm)',
-  '6\' 2" (188 cm)',
-  '6\' 4"+ (193+ cm)',
-];
-
-const RELIGION_OPTIONS = [
-  'Hindu',
-  'Muslim',
-  'Sikh',
-  'Christian',
-  'Jain',
-  'Buddhist',
-  'Parsi',
-  'Other',
-];
-
-const MOTHER_TONGUE_OPTIONS = [
-  'Hindi',
-  'English',
-  'Punjabi',
-  'Marathi',
-  'Gujarati',
-  'Tamil',
-  'Telugu',
-  'Kannada',
-  'Bengali',
-  'Malayalam',
-  'Other',
-];
-
 const DIET_OPTIONS = [
   { id: 'Vegetarian', label: '🥗 Vegetarian' },
   { id: 'Non-Veg', label: '🍗 Non-Veg' },
@@ -63,8 +33,6 @@ const DIET_OPTIONS = [
   { id: 'Vegan', label: '🌱 Vegan' },
   { id: 'Jain', label: '🙏 Jain' },
 ];
-
-const QUICK_CITIES = ['New Delhi', 'Mumbai', 'Bangalore', 'Pune', 'Hyderabad'];
 
 export const ProfileCreationStep3Screen: React.FC<ProfileCreationStep3ScreenProps> = ({
   onContinuePress,
@@ -216,7 +184,7 @@ export const ProfileCreationStep3Screen: React.FC<ProfileCreationStep3ScreenProp
             label="Religion & Community"
             placeholder="Select religion"
             value={draft.religion}
-            options={RELIGION_OPTIONS}
+            options={MARATHI_RELIGION_OPTIONS}
             leftIcon={<Ionicons name="globe-outline" size={18} color={colors.textMuted} />}
             onSelect={val => {
               updateDraft({ religion: val });
@@ -226,12 +194,23 @@ export const ProfileCreationStep3Screen: React.FC<ProfileCreationStep3ScreenProp
             containerStyle={styles.fieldSpacing}
           />
 
+          {/* Caste / Community */}
+          <CustomSelectField
+            label="Caste / Samaj (Optional)"
+            placeholder="Select caste / community"
+            value={draft.caste}
+            options={MARATHI_CASTE_OPTIONS}
+            leftIcon={<Ionicons name="people-outline" size={18} color={colors.textMuted} />}
+            onSelect={val => updateDraft({ caste: val })}
+            containerStyle={styles.fieldSpacing}
+          />
+
           {/* Mother Tongue */}
           <CustomSelectField
             label="Mother Tongue"
             placeholder="Select language"
             value={draft.motherTongue}
-            options={MOTHER_TONGUE_OPTIONS}
+            options={MARATHI_MOTHER_TONGUE_OPTIONS}
             leftIcon={
               <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.textMuted} />
             }
@@ -286,7 +265,7 @@ export const ProfileCreationStep3Screen: React.FC<ProfileCreationStep3ScreenProp
           {/* Current City */}
           <CustomTextInput
             label="Current City"
-            placeholder="E.g. Bangalore"
+            placeholder="E.g. Pune"
             value={draft.currentCity}
             onChangeText={text => {
               updateDraft({ currentCity: text });
@@ -299,7 +278,7 @@ export const ProfileCreationStep3Screen: React.FC<ProfileCreationStep3ScreenProp
           />
 
           <View style={styles.quickCitiesRow}>
-            {QUICK_CITIES.map(city => {
+            {MAHARASHTRA_CITIES.map(city => {
               const isSelected = draft.currentCity.toLowerCase() === city.toLowerCase();
               return (
                 <Pressable
@@ -335,6 +314,17 @@ export const ProfileCreationStep3Screen: React.FC<ProfileCreationStep3ScreenProp
               );
             })}
           </View>
+
+          {/* Native District (Mul Gaon) */}
+          <CustomSelectField
+            label="Native District (Mul Gaon)"
+            placeholder="Select native district"
+            value={draft.nativeDistrict}
+            options={MAHARASHTRA_DISTRICTS}
+            leftIcon={<Ionicons name="map-outline" size={18} color={colors.textMuted} />}
+            onSelect={val => updateDraft({ nativeDistrict: val, hometown: val })}
+            containerStyle={styles.fieldSpacing}
+          />
         </View>
       </ScreenWrapper>
 

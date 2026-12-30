@@ -46,6 +46,8 @@ export interface PartnerProfileData {
   interests: InterestTag[];
   personalDetails: { label: string; value: string }[];
   careerDetails: { label: string; value: string }[];
+  familyDetails: { label: string; value: string }[];
+  patrikaDetails: { label: string; value: string }[];
   icebreakers: string[];
 }
 
@@ -133,15 +135,47 @@ export const UserProfileScreen: React.FC = () => {
                 { label: 'Full Name', value: remote.fullName },
                 { label: 'D.O.B', value: remote.dateOfBirth || `${remote.age ?? 26} Years` },
                 { label: 'Height', value: remote.height || '5\' 5"' },
-                { label: 'City', value: remote.currentCity || 'India' },
-                { label: 'Preferences', value: remote.maritalStatus || 'Never Married' },
+                { label: 'City', value: remote.currentCity || 'Pune' },
+                ...(remote.nativeDistrict
+                  ? [{ label: 'Native District', value: remote.nativeDistrict }]
+                  : remote.hometown
+                    ? [{ label: 'Native Place', value: remote.hometown }]
+                    : []),
+                { label: 'Mother Tongue', value: remote.motherTongue || 'Marathi' },
+                {
+                  label: 'Religion & Caste',
+                  value: [remote.religion || 'Hindu', remote.caste, remote.subCaste]
+                    .filter(Boolean)
+                    .join(' • '),
+                },
+                { label: 'Marital Status', value: remote.maritalStatus || 'Never Married' },
                 { label: 'Diet', value: remote.diet || 'Vegetarian' },
-                { label: 'Religion', value: remote.religion || 'Hindu' },
               ],
               careerDetails: [
                 { label: 'Position', value: remote.occupation || 'Professional' },
                 { label: 'Degree', value: remote.highestDegree || 'Graduate' },
                 { label: 'University', value: remote.college || 'University Graduate' },
+              ],
+              familyDetails: [
+                ...(remote.familyType ? [{ label: 'Family Type', value: remote.familyType }] : []),
+                ...(remote.familyValues
+                  ? [{ label: 'Family Values', value: remote.familyValues }]
+                  : []),
+                ...(remote.kuldaiwat ? [{ label: 'Kuldaiwat', value: remote.kuldaiwat }] : []),
+                ...(remote.mamaSurname
+                  ? [{ label: "Mama's Surname", value: remote.mamaSurname }]
+                  : []),
+              ],
+              patrikaDetails: [
+                ...(remote.gotra ? [{ label: 'Gotra', value: remote.gotra }] : []),
+                ...(remote.devak ? [{ label: 'Devak', value: remote.devak }] : []),
+                ...(remote.rashi ? [{ label: 'Rashi', value: remote.rashi }] : []),
+                ...(remote.nakshatra ? [{ label: 'Nakshatra', value: remote.nakshatra }] : []),
+                ...(remote.nadi ? [{ label: 'Nadi', value: remote.nadi }] : []),
+                ...(remote.gan ? [{ label: 'Gan', value: remote.gan }] : []),
+                ...(remote.manglikStatus
+                  ? [{ label: 'Manglik', value: remote.manglikStatus }]
+                  : []),
               ],
               icebreakers: DEFAULT_ICEBREAKERS,
             },
@@ -540,6 +574,28 @@ export const UserProfileScreen: React.FC = () => {
               ))}
             </View>
           </View>
+
+          {profile.familyDetails.length > 0 ? (
+            <View style={styles.section}>
+              <ProfileSectionHeader title="Family Roots" />
+              <View style={styles.detailsTable}>
+                {profile.familyDetails.map((item, index) => (
+                  <ProfileDetailRow key={index} label={item.label} value={item.value} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {profile.patrikaDetails.length > 0 ? (
+            <View style={styles.section}>
+              <ProfileSectionHeader title="Patrika & Horoscope" />
+              <View style={styles.detailsTable}>
+                {profile.patrikaDetails.map((item, index) => (
+                  <ProfileDetailRow key={index} label={item.label} value={item.value} />
+                ))}
+              </View>
+            </View>
+          ) : null}
 
           {/* 8. Conversation Starters / Icebreakers */}
           <View style={styles.section}>

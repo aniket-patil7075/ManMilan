@@ -36,7 +36,13 @@ export interface AdminUserSummary {
     age?: number | null;
     height?: string | null;
     religion?: string | null;
+    caste?: string | null;
+    subCaste?: string | null;
     motherTongue?: string | null;
+    nativeDistrict?: string | null;
+    rashi?: string | null;
+    nakshatra?: string | null;
+    manglikStatus?: string | null;
     diet?: string | null;
     occupation: string | null;
     highestDegree?: string | null;

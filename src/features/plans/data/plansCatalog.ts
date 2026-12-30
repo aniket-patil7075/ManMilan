@@ -89,7 +89,7 @@ export const PLANS_CATALOG: PlanDefinition[] = [
       'Everything in Free plan',
       'Unlimited interests & direct chat',
       'View verified Phone & Email on accepted matches',
-      'All advanced filters (Income, Kundli, Verified)',
+      'All advanced filters (Caste, Patrika, Income)',
       'See who viewed your profile',
     ],
   },

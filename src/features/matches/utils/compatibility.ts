@@ -111,7 +111,13 @@ export function evaluateCompatibility(
     'religion' in (filters || {}) && !isFlexiblePref((filters as FilterCriteria)?.religion)
       ? (filters as FilterCriteria).religion
       : myProfile?.religion || draft?.religion || '';
-  const yourMotherTongue = myProfile?.motherTongue || draft?.motherTongue || '';
+  const yourMotherTongue = myProfile?.motherTongue || draft?.motherTongue || 'Marathi';
+  const prefCaste =
+    'caste' in (filters || {}) && !isFlexiblePref((filters as FilterCriteria)?.caste)
+      ? (filters as FilterCriteria).caste
+      : myProfile?.caste || draft?.caste || '';
+  const yourGotra = myProfile?.gotra || draft?.gotra || '';
+  const yourNadi = myProfile?.nadi || draft?.nadi || '';
   const prefDiet = !isFlexiblePref(filters?.diet)
     ? filters?.diet
     : !isFlexiblePref(draft?.preferredDiet)
@@ -201,7 +207,50 @@ export function evaluateCompatibility(
         : 'Different religion from your profile',
   });
 
-  // 4. Mother Tongue
+  // 4. Caste & Samaj
+  const casteMatched =
+    isFlexiblePref(prefCaste) ||
+    (Boolean(partner.caste) && normalize(partner.caste).includes(normalize(prefCaste)));
+  items.push({
+    id: 'caste',
+    label: 'Caste & Community',
+    category: 'Background',
+    icon: 'people-outline',
+    isMatched: casteMatched,
+    yourValue: prefCaste || 'Open to Any',
+    theirValue: [partner.caste, partner.subCaste].filter(Boolean).join(' • ') || 'Not shared',
+    reason: isFlexiblePref(prefCaste)
+      ? 'Open to all Marathi communities'
+      : casteMatched
+        ? 'Matches your community preference'
+        : 'Different caste / community from preference',
+  });
+
+  // 5. Patrika & Gotra / Nadi Compatibility
+  const sameGotra =
+    Boolean(yourGotra && partner.gotra) && normalize(yourGotra) === normalize(partner.gotra);
+  const sameNadi =
+    Boolean(yourNadi && partner.nadi) && normalize(yourNadi) === normalize(partner.nadi);
+  const patrikaMatched = !sameGotra && !sameNadi;
+  items.push({
+    id: 'patrika',
+    label: 'Patrika & Gotra',
+    category: 'Background',
+    icon: 'moon-outline',
+    isMatched: patrikaMatched,
+    yourValue:
+      [yourGotra, yourNadi ? `${yourNadi} Nadi` : ''].filter(Boolean).join(' • ') || 'Not set',
+    theirValue:
+      [partner.gotra, partner.nadi ? `${partner.nadi} Nadi` : ''].filter(Boolean).join(' • ') ||
+      'Not shared',
+    reason: sameGotra
+      ? 'Same Gotra — check family Patrika guidance'
+      : sameNadi
+        ? 'Same Nadi — Gun Milan review recommended'
+        : 'Compatible Gotra and Nadi alignment',
+  });
+
+  // 6. Mother Tongue
   const tongueMatched =
     isFlexiblePref(yourMotherTongue) ||
     (Boolean(partner.motherTongue) &&

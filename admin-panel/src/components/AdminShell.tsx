@@ -207,7 +207,7 @@ export const AdminShell: React.FC<{ children: React.ReactNode }> = ({ children }
                 {currentPageTitle}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
-                ManMilan Matrimony Operations & Trust Console
+                ManMilan Marathi Matrimony • Operations & Trust Console
               </p>
             </div>
           </div>

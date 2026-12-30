@@ -160,10 +160,23 @@ model Profile {
   maritalStatus      String   @default("Never Married")
   religion           String?
   caste              String?
-  motherTongue       String?
+  subCaste           String?
+  motherTongue       String?  @default("Marathi")
   diet               String?
   currentCity        String?
   hometown           String?
+  nativeDistrict     String?
+  gotra              String?
+  devak              String?
+  kuldaiwat          String?
+  mamaSurname        String?
+  rashi              String?
+  nakshatra          String?
+  nadi               String?
+  gan                String?
+  manglikStatus      String?
+  birthTime          String?
+  birthPlace         String?
   highestDegree      String?
   college            String?
   occupation         String?
@@ -204,7 +217,9 @@ model Profile {
 
   @@index([gender])
   @@index([religion])
+  @@index([caste])
   @@index([currentCity])
+  @@index([nativeDistrict])
   @@index([age])
   @@index([isSpotlight])
 }

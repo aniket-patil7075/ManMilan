@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
+import { CustomDatePickerField } from '@/components/inputs/CustomDatePickerField';
 import { CustomTextInput } from '@/components/inputs/CustomTextInput';
 import { OnboardingStepHeader } from '../components/OnboardingStepHeader';
 import { OnboardingStickyFooter } from '../components/OnboardingStickyFooter';
@@ -72,14 +73,7 @@ export const ProfileCreationScreen: React.FC<ProfileCreationScreenProps> = ({
     }
   };
 
-  const handleDobChange = (text: string) => {
-    const cleaned = text.replace(/[^0-9]/g, '');
-    let formatted = cleaned;
-    if (cleaned.length > 2 && cleaned.length <= 4) {
-      formatted = `${cleaned.slice(0, 2)}/${cleaned.slice(2)}`;
-    } else if (cleaned.length > 4) {
-      formatted = `${cleaned.slice(0, 2)}/${cleaned.slice(2, 4)}/${cleaned.slice(4, 8)}`;
-    }
+  const handleDobSelect = (formatted: string) => {
     updateDraft({ dateOfBirth: formatted });
     if (errors.dateOfBirth) setErrors(prev => ({ ...prev, dateOfBirth: undefined }));
   };
@@ -190,7 +184,7 @@ export const ProfileCreationScreen: React.FC<ProfileCreationScreenProps> = ({
         <View style={styles.formContainer}>
           <CustomTextInput
             label="Full Name"
-            placeholder="E.g. Ashish Singh"
+            placeholder="E.g. Ashish Deshmukh"
             value={draft.fullName}
             onChangeText={text => {
               updateDraft({ fullName: text });
@@ -252,14 +246,14 @@ export const ProfileCreationScreen: React.FC<ProfileCreationScreenProps> = ({
             </View>
           </View>
 
-          {/* Date of Birth with Live Age Badge */}
-          <CustomTextInput
+          {/* Date of Birth Calendar Picker with Live Age Badge */}
+          <CustomDatePickerField
             label="Date of birth"
-            placeholder="DD/MM/YYYY"
+            placeholder="Select date of birth"
             value={draft.dateOfBirth}
-            onChangeText={handleDobChange}
+            onSelect={handleDobSelect}
             leftIcon={<Ionicons name="calendar-outline" size={18} color={colors.textMuted} />}
-            rightIcon={
+            rightBadge={
               calculatedAge !== null ? (
                 <View style={styles.agePill}>
                   <Text style={styles.agePillText}>{calculatedAge} yrs</Text>
@@ -267,8 +261,6 @@ export const ProfileCreationScreen: React.FC<ProfileCreationScreenProps> = ({
               ) : undefined
             }
             error={errors.dateOfBirth}
-            keyboardType="number-pad"
-            maxLength={10}
             containerStyle={styles.fieldSpacing}
           />
 

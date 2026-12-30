@@ -13,6 +13,9 @@ export interface MatchProfile {
   imageSource: ImageSource | number | string;
   isInterestSent?: boolean;
   religion?: string;
+  caste?: string;
+  subCaste?: string;
+  nativeDistrict?: string;
   maritalStatus?: string;
   education?: string;
   diet?: string;
@@ -29,6 +32,8 @@ export interface FilterCriteria {
   minAge: number;
   maxAge: number;
   religion?: string;
+  caste?: string;
+  nativeDistrict?: string;
   maritalStatus?: string;
   height?: string;
   education?: string;

@@ -66,6 +66,64 @@ export interface DashboardActivityPoint {
   revenue: number;
 }
 
+export interface AdminReferralConfig {
+  isEnabled: boolean;
+  referrerRewardAmount: number;
+  referredRewardAmount: number;
+  updatedAt: string;
+}
+
+export interface AdminReferralItem {
+  id: string;
+  referrerId: string;
+  referredUserId: string;
+  referralCodeUsed: string;
+  status: 'PENDING' | 'QUALIFIED' | 'REWARDED' | 'REJECTED';
+  referrerReward: number;
+  referredReward: number;
+  qualifyingSubscriptionId: string | null;
+  rejectionReason: string | null;
+  qualifiedAt: string | null;
+  rewardedAt: string | null;
+  createdAt: string;
+  referrer: {
+    id: string;
+    email: string | null;
+    phone: string | null;
+    referralCode: string | null;
+    wallet?: { balance: number; availableBalance: number } | null;
+    profile: { displayName: string; fullName?: string; profileCode: string; avatarUrl: string | null } | null;
+  };
+  referredUser: {
+    id: string;
+    email: string | null;
+    phone: string | null;
+    createdAt?: string;
+    wallet?: { balance: number; availableBalance: number } | null;
+    profile: { displayName: string; fullName?: string; profileCode: string; avatarUrl: string | null } | null;
+  };
+  qualifyingSubscription?: {
+    id: string;
+    planTier: string;
+    billingCycle: string;
+    amountPaid: number;
+    walletAmountUsed: number;
+    paymentMethod: string | null;
+    startsAt: string;
+  } | null;
+}
+
+export interface AdminReferralsResponse {
+  config: AdminReferralConfig;
+  stats: {
+    totalReferrals: number;
+    successfulReferrals: number;
+    pendingReferrals: number;
+    totalRewardsDistributed: number;
+  };
+  referrals: AdminReferralItem[];
+}
+
 export interface DashboardMetricsResponse {
   range: DashboardRange;
   metrics: {
@@ -337,6 +395,34 @@ export const adminApi = {
     return request<AdminSupportTicketItem>(`/api/v1/admin/support-tickets/${ticketId}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  },
+
+  getReferrals(status = 'ALL') {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    return request<AdminReferralsResponse>(`/api/v1/admin/referrals?${params.toString()}`);
+  },
+
+  getReferralDetail(referralId: string) {
+    return request<AdminReferralItem>(`/api/v1/admin/referrals/${referralId}`);
+  },
+
+  updateReferralSettings(payload: {
+    isEnabled?: boolean;
+    referrerRewardAmount?: number;
+    referredRewardAmount?: number;
+  }) {
+    return request<AdminReferralConfig>('/api/v1/admin/referrals/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  rejectReferral(referralId: string, rejectionReason?: string) {
+    return request<AdminReferralItem>(`/api/v1/admin/referrals/${referralId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'REJECTED', rejectionReason }),
     });
   },
 };

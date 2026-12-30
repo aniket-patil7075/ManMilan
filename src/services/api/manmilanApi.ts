@@ -85,6 +85,7 @@ export interface AuthSessionData {
     email: string | null;
     phone: string | null;
     role: 'USER' | 'ADMIN';
+    referralCode?: string | null;
     isVerified: boolean;
     profile: BackendProfile | null;
   };
@@ -232,6 +233,7 @@ export interface BackendSubscriptionRecord {
   billingCycle: BackendBillingCycle;
   status: BackendSubscriptionStatus;
   amountPaid: number;
+  walletAmountUsed?: number;
   paymentMethod: string | null;
   startsAt: string;
   expiresAt: string | null;
@@ -336,7 +338,12 @@ function buildFileFormData(
 }
 
 export const authApi = {
-  async register(payload: { fullName: string; identifier: string; password: string }) {
+  async register(payload: {
+    fullName: string;
+    identifier: string;
+    password: string;
+    referralCode?: string;
+  }) {
     const res = await http.post<ApiEnvelope<AuthSessionData>>('/auth/register', payload);
     await Promise.all([
       tokenService.setAccessToken(res.data.accessToken),
@@ -703,14 +710,20 @@ export const plansApi = {
     planId: BackendPlanTier;
     billingCycle: BackendBillingCycle;
     paymentMethod?: string;
+    useWallet?: boolean;
   }) {
     const res = await http.post<
-      ApiEnvelope<BackendPlanSummary> & { mode: string; message: string }
+      ApiEnvelope<BackendPlanSummary> & {
+        mode: string;
+        message: string;
+        wallet?: { balance: number; availableBalance: number };
+      }
     >('/plans/activate', payload);
     return {
       mode: res.mode,
       message: res.message,
       summary: res.data,
+      wallet: res.wallet,
     };
   },
 
@@ -766,6 +779,100 @@ export interface BackendSupportTicket {
   createdAt: string;
   updatedAt: string;
 }
+
+export type BackendWalletTransactionType = 'CREDIT' | 'DEBIT';
+export type BackendWalletTransactionSource =
+  'REFERRAL' | 'PACKAGE_PURCHASE' | 'ADMIN_ADJUSTMENT' | 'REFUND' | 'WITHDRAWAL';
+
+export interface BackendWalletTransaction {
+  id: string;
+  type: BackendWalletTransactionType;
+  source: BackendWalletTransactionSource;
+  amount: number;
+  balanceAfter: number;
+  description: string;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+export interface BackendWalletSummary {
+  id: string;
+  balance: number;
+  availableBalance: number;
+  lockedBalance: number;
+  totalCredited: number;
+  totalDebited: number;
+  referralCreditsTotal: number;
+  packageDeductionsTotal: number;
+  transactions: BackendWalletTransaction[];
+}
+
+export const walletApi = {
+  async getWallet() {
+    const res = await http.get<ApiEnvelope<BackendWalletSummary>>('/wallet');
+    return res.data;
+  },
+
+  async getTransactions(limit = 50, offset = 0) {
+    const res = await http.get<ApiEnvelope<BackendWalletTransaction[]>>(
+      `/wallet/transactions?limit=${limit}&offset=${offset}`
+    );
+    return res.data;
+  },
+};
+
+export type BackendReferralStatus = 'PENDING' | 'QUALIFIED' | 'REWARDED' | 'REJECTED';
+
+export interface BackendReferralItem {
+  id: string;
+  referredUserId: string;
+  referredUserName: string;
+  referredProfileCode: string | null;
+  referredAvatarUrl: string | null;
+  registeredAt: string;
+  qualifiedAt: string | null;
+  rewardedAt: string | null;
+  status: BackendReferralStatus;
+  rewardAmount: number;
+}
+
+export interface BackendReferralSummary {
+  referralCode: string;
+  referralLink: string;
+  appShareLink: string;
+  config: {
+    isEnabled: boolean;
+    referrerRewardAmount: number;
+    referredRewardAmount: number;
+  };
+  stats: {
+    totalReferrals: number;
+    successfulReferrals: number;
+    pendingReferrals: number;
+    totalRewardsEarned: number;
+  };
+  referrals: BackendReferralItem[];
+}
+
+export const referralsApi = {
+  async getMyReferrals() {
+    const res = await http.get<ApiEnvelope<BackendReferralSummary>>('/referrals/me');
+    return res.data;
+  },
+
+  async validateCode(code: string) {
+    const encoded = encodeURIComponent(code.trim().toUpperCase());
+    const res = await http.get<
+      ApiEnvelope<{
+        valid: boolean;
+        isEnabled: boolean;
+        referrerName: string | null;
+        referredRewardAmount: number;
+      }>
+    >(`/referrals/validate/${encoded}`);
+    return res.data;
+  },
+};
 
 export const supportApi = {
   async getMyTickets() {

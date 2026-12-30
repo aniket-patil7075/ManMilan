@@ -67,7 +67,7 @@ function mapProfileToFeed(
 export const HomeScreen: React.FC = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { logout, isAuthenticated } = useAuthStore();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const { colors, isDark } = useTheme();
   const { setThemePreference } = useAppStore();
   const blockedUsers = useBlockStore(state => state.blockedUsers);
@@ -251,10 +251,9 @@ export const HomeScreen: React.FC = () => {
     setRefreshing(false);
   };
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
+    router.replace('/(auth)/logout' as never);
     setIsDrawerOpen(false);
-    await logout();
-    router.replace('/(auth)/login');
   };
 
   const handleToggleDarkMode = async () => {
@@ -500,6 +499,8 @@ export const HomeScreen: React.FC = () => {
         onHomePress={() => setIsDrawerOpen(false)}
         onMyProfilePress={() => navigateFromDrawer('/profile')}
         onUpgradePress={() => navigateFromDrawer('/plans')}
+        onWalletPress={() => navigateFromDrawer('/wallet')}
+        onReferralPress={() => navigateFromDrawer('/referral')}
         onDarkModePress={handleToggleDarkMode}
         onBlockedUsersPress={() => navigateFromDrawer('/blocked-users')}
         onMutedUsersPress={() => navigateFromDrawer('/muted-users')}

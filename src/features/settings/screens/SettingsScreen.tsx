@@ -46,7 +46,7 @@ const THEME_OPTIONS: {
 export const SettingsScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const { user, isAuthenticated, logout, deactivateAccount, deleteAccount } = useAuthStore();
+  const { user, isAuthenticated, deactivateAccount, deleteAccount } = useAuthStore();
   const [isAccountActionLoading, setIsAccountActionLoading] = useState(false);
   const { themePreference, setThemePreference } = useAppStore();
   const activePlanId = useSubscriptionStore(state => state.planId);
@@ -161,9 +161,8 @@ export const SettingsScreen: React.FC = () => {
       {
         text: 'Log Out',
         style: 'destructive',
-        onPress: async () => {
-          await logout();
-          router.replace('/(auth)/login' as never);
+        onPress: () => {
+          router.replace('/(auth)/logout' as never);
         },
       },
     ]);

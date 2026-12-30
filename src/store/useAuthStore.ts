@@ -54,8 +54,11 @@ export const useAuthStore = create<AuthState>(set => ({
   },
 
   logout: async () => {
-    await notificationService.unregisterCurrentDevice();
-    await authApi.logout();
+    await Promise.race([
+      Promise.allSettled([notificationService.unregisterCurrentDevice(), authApi.logout()]),
+      new Promise<void>(resolve => setTimeout(resolve, 1800)),
+    ]);
+    await tokenService.clearTokens();
     await resetClientSessionState();
     set({
       isAuthenticated: false,

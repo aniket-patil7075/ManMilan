@@ -8,6 +8,11 @@ import {
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../middleware/errorHandler';
 import { sendPushToUsers } from './push.service';
+import {
+  processReferralRewardOnPackageActivationInTx,
+  ReferralPushNotification,
+} from './referral.service';
+import { debitWalletInTx, ensureWalletInTx } from './wallet.service';
 
 export type ApiPlanTier = 'free' | 'premium' | 'vip';
 export type ApiBillingCycle = 'monthly' | 'three_months' | 'six_months' | 'yearly';
@@ -199,10 +204,13 @@ async function buildPlanSummary(
 
 export async function getCurrentUserPlanSummary(userId: string): Promise<PlanSummary> {
   const now = new Date();
-  return prisma.$transaction(async tx => {
-    await syncUserSubscriptions(tx, userId, now);
-    return buildPlanSummary(tx, userId);
-  });
+  return prisma.$transaction(
+    async tx => {
+      await syncUserSubscriptions(tx, userId, now);
+      return buildPlanSummary(tx, userId);
+    },
+    { maxWait: 10000, timeout: 20000 }
+  );
 }
 
 export type ActivatePlanMode =
@@ -215,6 +223,80 @@ export interface ActivatePlanResult {
   mode: ActivatePlanMode;
   message: string;
   summary: PlanSummary;
+  wallet: {
+    balance: number;
+    availableBalance: number;
+  };
+}
+
+async function resolvePaymentAndCreatePaidSubscriptionInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    userId: string;
+    planTier: Exclude<PlanTier, 'FREE'>;
+    billingCycle: BillingCycle;
+    status: 'ACTIVE' | 'SCHEDULED';
+    startsAt: Date;
+    expiresAt: Date;
+    paymentMethod?: string;
+    useWallet?: boolean;
+  }
+) {
+  const planPrice = PLAN_PRICES[params.planTier][params.billingCycle];
+  const requestedMethod = (params.paymentMethod || 'upi').trim().toLowerCase();
+
+  let walletAmountUsed = 0;
+  let finalMethod = requestedMethod;
+
+  if (requestedMethod === 'wallet' || params.useWallet) {
+    const wallet = await ensureWalletInTx(tx, params.userId);
+    if (requestedMethod === 'wallet') {
+      if (wallet.availableBalance < planPrice) {
+        throw new ApiError(
+          400,
+          `Insufficient wallet balance. Available ₹${wallet.availableBalance}, required ₹${planPrice}.`
+        );
+      }
+      walletAmountUsed = planPrice;
+      finalMethod = 'wallet';
+    } else if (wallet.availableBalance > 0) {
+      walletAmountUsed = Math.min(wallet.availableBalance, planPrice);
+      finalMethod = walletAmountUsed >= planPrice ? 'wallet' : `wallet+${requestedMethod}`;
+    }
+  }
+
+  const created = await tx.userSubscription.create({
+    data: {
+      userId: params.userId,
+      planTier: params.planTier,
+      billingCycle: params.billingCycle,
+      status: params.status,
+      amountPaid: planPrice,
+      walletAmountUsed,
+      paymentMethod: finalMethod,
+      startsAt: params.startsAt,
+      expiresAt: params.expiresAt,
+    },
+  });
+
+  if (walletAmountUsed > 0) {
+    await debitWalletInTx(tx, {
+      userId: params.userId,
+      amount: walletAmountUsed,
+      source: 'PACKAGE_PURCHASE',
+      description: `Activated ${TIER_LABEL[params.planTier]} plan using wallet balance`,
+      referenceId: created.id,
+      idempotencyKey: `sub_purchase:${created.id}`,
+    });
+  }
+
+  const referralNotifications = await processReferralRewardOnPackageActivationInTx(tx, {
+    userId: params.userId,
+    subscriptionId: created.id,
+    planLabel: TIER_LABEL[params.planTier],
+  });
+
+  return { created, referralNotifications, walletAmountUsed };
 }
 
 export async function activateUserPlan(params: {
@@ -222,14 +304,17 @@ export async function activateUserPlan(params: {
   planId: ApiPlanTier;
   billingCycle: ApiBillingCycle;
   paymentMethod?: string;
+  useWallet?: boolean;
 }): Promise<ActivatePlanResult> {
   const now = new Date();
   const targetTier = DB_TIER_FROM_API[params.planId];
   const targetCycle = DB_CYCLE_FROM_API[params.billingCycle];
   const durationMonths = CYCLE_MONTHS[targetCycle];
   let pushPayload: { title: string; body: string } | null = null;
+  let referralPushQueue: ReferralPushNotification[] = [];
 
-  const result = await prisma.$transaction<ActivatePlanResult>(async tx => {
+  const result = await prisma.$transaction<ActivatePlanResult>(
+    async tx => {
     await syncUserSubscriptions(tx, params.userId, now);
 
     if (targetTier === 'FREE') {
@@ -245,15 +330,21 @@ export async function activateUserPlan(params: {
         },
       });
 
-      const summary = await buildPlanSummary(tx, params.userId);
+      const [summary, wallet] = await Promise.all([
+        buildPlanSummary(tx, params.userId),
+        ensureWalletInTx(tx, params.userId),
+      ]);
       return {
         mode: 'SWITCHED_TO_FREE',
         message: 'Switched to the Free plan.',
         summary,
+        wallet: {
+          balance: wallet.balance,
+          availableBalance: wallet.availableBalance,
+        },
       };
     }
 
-    const amountPaid = PLAN_PRICES[targetTier][targetCycle];
     const [currentActive, scheduledList] = await Promise.all([
       tx.userSubscription.findFirst({
         where: { userId: params.userId, status: 'ACTIVE' },
@@ -268,18 +359,17 @@ export async function activateUserPlan(params: {
     // Case 1: No paid plan currently active -> Activate immediately
     if (!currentActive || currentActive.planTier === 'FREE') {
       const expiresAt = addMonths(now, durationMonths);
-      await tx.userSubscription.create({
-        data: {
-          userId: params.userId,
-          planTier: targetTier,
-          billingCycle: targetCycle,
-          status: 'ACTIVE',
-          amountPaid,
-          paymentMethod: params.paymentMethod || 'upi',
-          startsAt: now,
-          expiresAt,
-        },
+      const { referralNotifications } = await resolvePaymentAndCreatePaidSubscriptionInTx(tx, {
+        userId: params.userId,
+        planTier: targetTier,
+        billingCycle: targetCycle,
+        status: 'ACTIVE',
+        startsAt: now,
+        expiresAt,
+        paymentMethod: params.paymentMethod,
+        useWallet: params.useWallet,
       });
+      referralPushQueue = referralNotifications;
 
       const pushTitle = `${TIER_LABEL[targetTier]} Plan Activated`;
       const pushBody = `Your ManMilan ${TIER_LABEL[targetTier]} membership is active until ${expiresAt.toDateString()}.`;
@@ -293,11 +383,18 @@ export async function activateUserPlan(params: {
       });
       pushPayload = { title: pushTitle, body: pushBody };
 
-      const summary = await buildPlanSummary(tx, params.userId);
+      const [summary, wallet] = await Promise.all([
+        buildPlanSummary(tx, params.userId),
+        ensureWalletInTx(tx, params.userId),
+      ]);
       return {
         mode: 'ACTIVATED_IMMEDIATELY',
         message: `${TIER_LABEL[targetTier]} plan is now active!`,
         summary,
+        wallet: {
+          balance: wallet.balance,
+          availableBalance: wallet.availableBalance,
+        },
       };
     }
 
@@ -312,18 +409,17 @@ export async function activateUserPlan(params: {
       });
 
       const vipExpiresAt = addMonths(now, durationMonths);
-      await tx.userSubscription.create({
-        data: {
-          userId: params.userId,
-          planTier: targetTier,
-          billingCycle: targetCycle,
-          status: 'ACTIVE',
-          amountPaid,
-          paymentMethod: params.paymentMethod || 'upi',
-          startsAt: now,
-          expiresAt: vipExpiresAt,
-        },
+      const { referralNotifications } = await resolvePaymentAndCreatePaidSubscriptionInTx(tx, {
+        userId: params.userId,
+        planTier: targetTier,
+        billingCycle: targetCycle,
+        status: 'ACTIVE',
+        startsAt: now,
+        expiresAt: vipExpiresAt,
+        paymentMethod: params.paymentMethod,
+        useWallet: params.useWallet,
       });
+      referralPushQueue = referralNotifications;
 
       // If any lower/scheduled subscriptions were queued behind the expired plan, push their window after VIP
       let tailCursor = vipExpiresAt;
@@ -352,11 +448,18 @@ export async function activateUserPlan(params: {
       });
       pushPayload = { title: pushTitle, body: pushBody };
 
-      const summary = await buildPlanSummary(tx, params.userId);
+      const [summary, wallet] = await Promise.all([
+        buildPlanSummary(tx, params.userId),
+        ensureWalletInTx(tx, params.userId),
+      ]);
       return {
         mode: 'UPGRADED_IMMEDIATELY',
         message: `${TIER_LABEL[targetTier]} activated immediately and your previous ${TIER_LABEL[currentActive.planTier]} plan has expired.`,
         summary,
+        wallet: {
+          balance: wallet.balance,
+          availableBalance: wallet.availableBalance,
+        },
       };
     }
 
@@ -369,18 +472,17 @@ export async function activateUserPlan(params: {
     }
 
     const queueEnd = addMonths(queueStart, durationMonths);
-    await tx.userSubscription.create({
-      data: {
-        userId: params.userId,
-        planTier: targetTier,
-        billingCycle: targetCycle,
-        status: 'SCHEDULED',
-        amountPaid,
-        paymentMethod: params.paymentMethod || 'upi',
-        startsAt: queueStart,
-        expiresAt: queueEnd,
-      },
+    const { referralNotifications } = await resolvePaymentAndCreatePaidSubscriptionInTx(tx, {
+      userId: params.userId,
+      planTier: targetTier,
+      billingCycle: targetCycle,
+      status: 'SCHEDULED',
+      startsAt: queueStart,
+      expiresAt: queueEnd,
+      paymentMethod: params.paymentMethod,
+      useWallet: params.useWallet,
     });
+    referralPushQueue = referralNotifications;
 
     const pushTitle = `${TIER_LABEL[targetTier]} Plan Scheduled`;
     const pushBody = `Your ${TIER_LABEL[targetTier]} plan will start automatically on ${queueStart.toDateString()} after your current ${TIER_LABEL[currentActive.planTier]} plan expires.`;
@@ -394,13 +496,22 @@ export async function activateUserPlan(params: {
     });
     pushPayload = { title: pushTitle, body: pushBody };
 
-    const summary = await buildPlanSummary(tx, params.userId);
+    const [summary, wallet] = await Promise.all([
+      buildPlanSummary(tx, params.userId),
+      ensureWalletInTx(tx, params.userId),
+    ]);
     return {
       mode: 'SCHEDULED_AFTER_CURRENT' as const,
       message: `${TIER_LABEL[targetTier]} is scheduled to start on ${queueStart.toDateString()} right after your ${TIER_LABEL[currentActive.planTier]} plan expires.`,
       summary,
+      wallet: {
+        balance: wallet.balance,
+        availableBalance: wallet.availableBalance,
+      },
     };
-  });
+  },
+  { maxWait: 10000, timeout: 20000 }
+  );
 
   if (pushPayload) {
     const resolvedPush: { title: string; body: string } = pushPayload;
@@ -409,6 +520,15 @@ export async function activateUserPlan(params: {
       title: resolvedPush.title,
       body: resolvedPush.body,
       data: { type: 'SYSTEM', route: '/plans' },
+    }).catch(() => {});
+  }
+
+  for (const refPush of referralPushQueue) {
+    void sendPushToUsers({
+      userIds: [refPush.userId],
+      title: refPush.title,
+      body: refPush.body,
+      data: { type: 'SYSTEM', route: refPush.route },
     }).catch(() => {});
   }
 

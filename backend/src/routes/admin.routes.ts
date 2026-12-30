@@ -5,6 +5,7 @@ import { AuthenticatedRequest, requireAdmin, requireAuth } from '../middleware/a
 import { ApiError } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
 import { sendPushToUsers } from '../services/push.service';
+import { getOrCreateReferralConfig } from '../services/referral.service';
 
 const router = Router();
 
@@ -34,6 +35,17 @@ const broadcastSchema = z.object({
 const supportTicketActionSchema = z.object({
   status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']),
   adminNote: z.string().max(1000).optional(),
+});
+
+const referralSettingsSchema = z.object({
+  isEnabled: z.boolean().optional(),
+  referrerRewardAmount: z.number().int().min(0).max(50000).optional(),
+  referredRewardAmount: z.number().int().min(0).max(50000).optional(),
+});
+
+const referralActionSchema = z.object({
+  status: z.enum(['REJECTED']),
+  rejectionReason: z.string().max(300).optional(),
 });
 
 const DASHBOARD_RANGE_DAYS = {
@@ -680,6 +692,193 @@ router.post(
       message: `Broadcast sent to ${activeUsers.length} active members`,
       data: { recipients: activeUsers.length },
     });
+  }
+);
+
+router.get('/referrals', async (req: AuthenticatedRequest, res: Response) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : 'ALL';
+
+  const [config, totalCount, rewardedCount, pendingCount, rewardSumAgg, referrals] =
+    await Promise.all([
+      getOrCreateReferralConfig(),
+      prisma.referral.count(),
+      prisma.referral.count({ where: { status: 'REWARDED' } }),
+      prisma.referral.count({ where: { status: { in: ['PENDING', 'QUALIFIED'] } } }),
+      prisma.referral.aggregate({
+        where: { status: 'REWARDED' },
+        _sum: { referrerReward: true, referredReward: true },
+      }),
+      prisma.referral.findMany({
+        where:
+          status !== 'ALL'
+            ? { status: status as 'PENDING' | 'QUALIFIED' | 'REWARDED' | 'REJECTED' }
+            : undefined,
+        include: {
+          referrer: {
+            select: {
+              id: true,
+              email: true,
+              phone: true,
+              referralCode: true,
+              profile: {
+                select: { displayName: true, profileCode: true, avatarUrl: true },
+              },
+            },
+          },
+          referredUser: {
+            select: {
+              id: true,
+              email: true,
+              phone: true,
+              profile: {
+                select: { displayName: true, profileCode: true, avatarUrl: true },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+    ]);
+
+  const totalRewardsDistributed =
+    (rewardSumAgg._sum.referrerReward || 0) + (rewardSumAgg._sum.referredReward || 0);
+
+  res.json({
+    success: true,
+    data: {
+      config: {
+        isEnabled: config.isEnabled,
+        referrerRewardAmount: config.referrerRewardAmount,
+        referredRewardAmount: config.referredRewardAmount,
+        updatedAt: config.updatedAt,
+      },
+      stats: {
+        totalReferrals: totalCount,
+        successfulReferrals: rewardedCount,
+        pendingReferrals: pendingCount,
+        totalRewardsDistributed,
+      },
+      referrals,
+    },
+  });
+});
+
+router.patch(
+  '/referrals/settings',
+  validateBody(referralSettingsSchema),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as z.infer<typeof referralSettingsSchema>;
+    await getOrCreateReferralConfig();
+
+    const updated = await prisma.referralConfig.update({
+      where: { id: 'default' },
+      data: {
+        ...(body.isEnabled !== undefined ? { isEnabled: body.isEnabled } : {}),
+        ...(body.referrerRewardAmount !== undefined
+          ? { referrerRewardAmount: body.referrerRewardAmount }
+          : {}),
+        ...(body.referredRewardAmount !== undefined
+          ? { referredRewardAmount: body.referredRewardAmount }
+          : {}),
+      },
+    });
+
+    res.json({
+      success: true,
+      message:
+        'Referral settings updated. New reward amounts apply only to not-yet-qualified referrals.',
+      data: updated,
+    });
+  }
+);
+
+router.get('/referrals/:id', async (req: AuthenticatedRequest, res: Response) => {
+  const referralId = String(req.params.id);
+
+  const referral = await prisma.referral.findUnique({
+    where: { id: referralId },
+    include: {
+      referrer: {
+        select: {
+          id: true,
+          email: true,
+          phone: true,
+          referralCode: true,
+          wallet: { select: { balance: true, availableBalance: true } },
+          profile: {
+            select: { displayName: true, fullName: true, profileCode: true, avatarUrl: true },
+          },
+        },
+      },
+      referredUser: {
+        select: {
+          id: true,
+          email: true,
+          phone: true,
+          createdAt: true,
+          wallet: { select: { balance: true, availableBalance: true } },
+          profile: {
+            select: { displayName: true, fullName: true, profileCode: true, avatarUrl: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!referral) {
+    throw new ApiError(404, 'Referral record not found');
+  }
+
+  const qualifyingSubscription = referral.qualifyingSubscriptionId
+    ? await prisma.userSubscription.findUnique({
+        where: { id: referral.qualifyingSubscriptionId },
+        select: {
+          id: true,
+          planTier: true,
+          billingCycle: true,
+          amountPaid: true,
+          walletAmountUsed: true,
+          paymentMethod: true,
+          startsAt: true,
+        },
+      })
+    : null;
+
+  res.json({
+    success: true,
+    data: {
+      ...referral,
+      qualifyingSubscription,
+    },
+  });
+});
+
+router.patch(
+  '/referrals/:id',
+  validateBody(referralActionSchema),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const referralId = String(req.params.id);
+    const { status, rejectionReason } = req.body as z.infer<typeof referralActionSchema>;
+
+    const existing = await prisma.referral.findUnique({ where: { id: referralId } });
+    if (!existing) {
+      throw new ApiError(404, 'Referral record not found');
+    }
+
+    if (existing.status === 'REWARDED') {
+      throw new ApiError(400, 'Cannot reject a referral whose rewards have already been credited');
+    }
+
+    const updated = await prisma.referral.update({
+      where: { id: referralId },
+      data: {
+        status,
+        rejectionReason: rejectionReason?.trim() || 'Marked invalid by administrator',
+      },
+    });
+
+    res.json({ success: true, data: updated });
   }
 );
 

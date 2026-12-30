@@ -82,45 +82,74 @@ enum MessageType {
   DOCUMENT
 }
 
-model User {
-  id              String    @id @default(cuid())
-  email           String?   @unique
-  phone           String?   @unique
-  passwordHash    String
-  role            UserRole  @default(USER)
-  isVerified      Boolean   @default(false)
-  isEmailVerified Boolean   @default(false)
-  isPhoneVerified Boolean   @default(false)
-  isActive        Boolean   @default(true)
-  isBanned        Boolean   @default(false)
-  lastActiveAt    DateTime  @default(now())
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+enum ReferralStatus {
+  PENDING
+  QUALIFIED
+  REWARDED
+  REJECTED
+}
 
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+}
+
+enum WalletTransactionSource {
+  REFERRAL
+  PACKAGE_PURCHASE
+  ADMIN_ADJUSTMENT
+  REFUND
+  WITHDRAWAL
+}
+
+model User {
+  id               String    @id @default(cuid())
+  email            String?   @unique
+  phone            String?   @unique
+  passwordHash     String
+  role             UserRole  @default(USER)
+  referralCode     String?   @unique
+  referredByUserId String?
+  isVerified       Boolean   @default(false)
+  isEmailVerified  Boolean   @default(false)
+  isPhoneVerified  Boolean   @default(false)
+  isActive         Boolean   @default(true)
+  isBanned         Boolean   @default(false)
+  lastActiveAt     DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  referredBy         User?               @relation("UserReferrals", fields: [referredByUserId], references: [id], onDelete: SetNull)
+  referredUsers      User[]              @relation("UserReferrals")
   profile            Profile?
   refreshTokens      RefreshToken[]
   stories            Story[]
-  sentInterests      MatchInterest[] @relation("SentInterests")
-  receivedInterests  MatchInterest[] @relation("ReceivedInterests")
-  shortlists         Shortlist[]     @relation("ShortlistOwner")
-  shortlistedBy      Shortlist[]     @relation("ShortlistTarget")
-  conversationsOne   Conversation[]  @relation("ParticipantOne")
-  conversationsTwo   Conversation[]  @relation("ParticipantTwo")
+  sentInterests      MatchInterest[]     @relation("SentInterests")
+  receivedInterests  MatchInterest[]     @relation("ReceivedInterests")
+  shortlists         Shortlist[]         @relation("ShortlistOwner")
+  shortlistedBy      Shortlist[]         @relation("ShortlistTarget")
+  conversationsOne   Conversation[]      @relation("ParticipantOne")
+  conversationsTwo   Conversation[]      @relation("ParticipantTwo")
   sentMessages       Message[]
   notifications      Notification[]
-  reportsSubmitted   Report[]           @relation("ReportsSubmitted")
-  reportsReceived    Report[]           @relation("ReportsReceived")
+  reportsSubmitted   Report[]            @relation("ReportsSubmitted")
+  reportsReceived    Report[]            @relation("ReportsReceived")
   subscriptions      UserSubscription[]
-  mutedUsers         MutedUser[]        @relation("MuteOwner")
-  mutedBy            MutedUser[]        @relation("MuteTarget")
+  mutedUsers         MutedUser[]         @relation("MuteOwner")
+  mutedBy            MutedUser[]         @relation("MuteTarget")
   deviceTokens       DeviceToken[]
-  ignoredProfiles    IgnoredProfile[]   @relation("IgnoreOwner")
-  ignoredBy          IgnoredProfile[]   @relation("IgnoreTarget")
+  ignoredProfiles    IgnoredProfile[]    @relation("IgnoreOwner")
+  ignoredBy          IgnoredProfile[]    @relation("IgnoreTarget")
   supportTickets     SupportTicket[]
+  referralsSent      Referral[]          @relation("ReferrerUser")
+  referralRecord     Referral?           @relation("ReferredUser")
+  wallet             Wallet?
+  walletTransactions WalletTransaction[]
 
   @@index([role])
   @@index([isVerified])
   @@index([isActive, isBanned])
+  @@index([referredByUserId])
 }
 
 model OtpCode {
@@ -353,18 +382,19 @@ model Report {
 }
 
 model UserSubscription {
-  id            String             @id @default(cuid())
-  userId        String
-  planTier      PlanTier
-  billingCycle  BillingCycle       @default(MONTHLY)
-  status        SubscriptionStatus @default(ACTIVE)
-  amountPaid    Int                @default(0)
-  paymentMethod String?
-  startsAt      DateTime           @default(now())
-  expiresAt     DateTime?
-  cancelledAt   DateTime?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  id               String             @id @default(cuid())
+  userId           String
+  planTier         PlanTier
+  billingCycle     BillingCycle       @default(MONTHLY)
+  status           SubscriptionStatus @default(ACTIVE)
+  amountPaid       Int                @default(0)
+  walletAmountUsed Int                @default(0)
+  paymentMethod    String?
+  startsAt         DateTime           @default(now())
+  expiresAt        DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -435,4 +465,70 @@ model SupportTicket {
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+model ReferralConfig {
+  id                   String   @id @default("default")
+  isEnabled            Boolean  @default(true)
+  referrerRewardAmount Int      @default(50)
+  referredRewardAmount Int      @default(30)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model Referral {
+  id                       String         @id @default(cuid())
+  referrerId               String
+  referredUserId           String         @unique
+  referralCodeUsed         String
+  status                   ReferralStatus @default(PENDING)
+  referrerReward           Int            @default(0)
+  referredReward           Int            @default(0)
+  qualifyingSubscriptionId String?
+  rejectionReason          String?
+  qualifiedAt              DateTime?
+  rewardedAt               DateTime?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+
+  referrer     User @relation("ReferrerUser", fields: [referrerId], references: [id], onDelete: Cascade)
+  referredUser User @relation("ReferredUser", fields: [referredUserId], references: [id], onDelete: Cascade)
+
+  @@index([referrerId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model Wallet {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  balance          Int      @default(0)
+  availableBalance Int      @default(0)
+  lockedBalance    Int      @default(0)
+  totalCredited    Int      @default(0)
+  totalDebited     Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id             String                  @id @default(cuid())
+  walletId       String
+  userId         String
+  type           WalletTransactionType
+  source         WalletTransactionSource
+  amount         Int
+  balanceAfter   Int
+  description    String
+  referenceId    String?
+  idempotencyKey String?                 @unique
+  createdAt      DateTime                @default(now())
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([walletId, createdAt])
+  @@index([userId, source, createdAt])
 }

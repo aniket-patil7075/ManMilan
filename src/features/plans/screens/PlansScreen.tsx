@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
+import { walletApi } from '@/services/api/manmilanApi';
 import { ScreenWrapper } from '@/components/common/ScreenWrapper';
 import { InlineButtonSkeleton } from '@/components/loaders/SkeletonLoader';
 import {
@@ -90,16 +91,32 @@ export const PlansScreen: React.FC = () => {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [useWallet, setUseWallet] = useState(true);
+  const [walletBalance, setWalletBalance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (isAuthenticated) {
       syncFromBackend().catch(() => {});
+      walletApi
+        .getWallet()
+        .then(w => setWalletBalance(w.availableBalance))
+        .catch(() => {});
     }
   }, [isAuthenticated, syncFromBackend]);
 
   const selectedBilling = BILLING_OPTIONS.find(b => b.id === cycle) || BILLING_OPTIONS[0];
   const selectedPlan = PLANS_CATALOG.find(p => p.id === selectedTier) || PLANS_CATALOG[1];
+  const selectedPlanPrice = getPlanAmount(selectedPlan, cycle);
+  const walletAppliedAmount =
+    selectedTier === 'free'
+      ? 0
+      : paymentMethod === 'wallet'
+        ? Math.min(walletBalance, selectedPlanPrice)
+        : useWallet
+          ? Math.min(walletBalance, selectedPlanPrice)
+          : 0;
+  const remainingPayable = Math.max(0, selectedPlanPrice - walletAppliedAmount);
 
   const isUpgradeFromPremiumToVip = activePlanId === 'premium' && selectedTier === 'vip';
   const isPremiumQueuedAfterVip = activePlanId === 'vip' && selectedTier === 'premium';
@@ -120,7 +137,14 @@ export const PlansScreen: React.FC = () => {
   const handleRefresh = async () => {
     if (!isAuthenticated) return;
     setRefreshing(true);
-    await syncFromBackend();
+    const [summaryRes, walletRes] = await Promise.all([
+      syncFromBackend().catch(() => {}),
+      walletApi.getWallet().catch(() => null),
+    ]);
+    void summaryRes;
+    if (walletRes) {
+      setWalletBalance(walletRes.availableBalance);
+    }
     setRefreshing(false);
   };
 
@@ -134,15 +158,34 @@ export const PlansScreen: React.FC = () => {
       }
       return;
     }
+    if (walletBalance > 0) {
+      setUseWallet(true);
+    }
     setCheckoutOpen(true);
   };
 
   const handleConfirmPurchase = async () => {
+    if (paymentMethod === 'wallet' && walletBalance < selectedPlanPrice) {
+      Alert.alert(
+        'Insufficient Wallet Balance',
+        `Your available wallet balance is ₹${walletBalance}. Select another method and enable "Use Wallet Balance" to pay the remaining ₹${selectedPlanPrice - walletBalance}.`
+      );
+      return;
+    }
     try {
       const res = await selectPlan(selectedPlan.id, cycle, {
         isAuthenticated,
         paymentMethod,
+        useWallet: paymentMethod === 'wallet' ? true : useWallet,
       });
+      if (res.wallet) {
+        setWalletBalance(res.wallet.availableBalance);
+      } else if (isAuthenticated) {
+        walletApi
+          .getWallet()
+          .then(w => setWalletBalance(w.availableBalance))
+          .catch(() => {});
+      }
       setCheckoutOpen(false);
       Alert.alert(
         res.mode === 'SCHEDULED_AFTER_CURRENT'
@@ -710,10 +753,73 @@ export const PlansScreen: React.FC = () => {
               </View>
             ) : null}
 
+            {walletBalance > 0 ? (
+              <View
+                style={[
+                  styles.walletApplyCard,
+                  {
+                    backgroundColor: isDark ? '#23222A' : '#F8FAFC',
+                    borderColor: cardBorder,
+                  },
+                ]}
+              >
+                <View style={styles.walletApplyInfo}>
+                  <View style={styles.walletApplyTitleRow}>
+                    <Ionicons name="wallet-outline" size={16} color="#10B981" />
+                    <Text style={[styles.walletApplyTitle, { color: colors.text }]}>
+                      Use Wallet Balance (₹{walletBalance})
+                    </Text>
+                  </View>
+                  <Text style={[styles.walletApplySub, { color: colors.textSecondary }]}>
+                    {walletAppliedAmount > 0
+                      ? `Applying ₹${walletAppliedAmount} • Payable ₹${remainingPayable}`
+                      : 'Keep wallet balance unused'}
+                  </Text>
+                </View>
+                <Switch
+                  value={paymentMethod === 'wallet' ? true : useWallet}
+                  disabled={paymentMethod === 'wallet'}
+                  onValueChange={setUseWallet}
+                  trackColor={{ false: isDark ? '#374151' : '#D1D5DB', true: '#10B981' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            ) : null}
+
             <Text style={[styles.payMethodLabel, { color: colors.textSecondary }]}>
               PAYMENT METHOD
             </Text>
             <View style={styles.methodList}>
+              {walletBalance >= selectedPlanPrice ? (
+                <Pressable
+                  onPress={() => {
+                    setPaymentMethod('wallet');
+                    setUseWallet(true);
+                  }}
+                  style={[
+                    styles.methodRow,
+                    {
+                      borderColor: paymentMethod === 'wallet' ? '#10B981' : cardBorder,
+                      backgroundColor: isDark ? '#23222A' : '#ECFDF5',
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="wallet-outline"
+                    size={20}
+                    color={paymentMethod === 'wallet' ? '#10B981' : colors.textSecondary}
+                  />
+                  <Text style={[styles.methodLabel, { color: colors.text }]}>
+                    ManMilan Wallet (₹{walletBalance} available)
+                  </Text>
+                  <Ionicons
+                    name={paymentMethod === 'wallet' ? 'radio-button-on' : 'radio-button-off'}
+                    size={20}
+                    color={paymentMethod === 'wallet' ? '#10B981' : colors.textMuted}
+                  />
+                </Pressable>
+              ) : null}
+
               {PAYMENT_METHODS.map(method => {
                 const chosen = paymentMethod === method.id;
                 return (
@@ -755,8 +861,8 @@ export const PlansScreen: React.FC = () => {
                 <>
                   <Ionicons name="shield-checkmark" size={18} color="#FFFFFF" />
                   <Text style={styles.confirmPayText}>
-                    {isPremiumQueuedAfterVip ? 'Schedule' : 'Activate'} {selectedPlan.name} •{' '}
-                    {formatPlanPrice(selectedPlan, cycle)}
+                    {isPremiumQueuedAfterVip ? 'Schedule' : 'Activate'} {selectedPlan.name} • ₹
+                    {remainingPayable}
                   </Text>
                 </>
               )}
@@ -1340,6 +1446,33 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 17,
     fontWeight: '500',
+  },
+  walletApplyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 14,
+    gap: 10,
+  },
+  walletApplyInfo: {
+    flex: 1,
+  },
+  walletApplyTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  walletApplyTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  walletApplySub: {
+    fontSize: 11.5,
+    marginTop: 2,
   },
   payMethodLabel: {
     fontSize: 11.5,

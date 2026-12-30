@@ -4,6 +4,14 @@ import { prisma } from '../lib/prisma';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
 import { ApiError } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
+import { sendPushToUsers } from '../services/push.service';
+import {
+  applyReferralCodeOnRegistrationInTx,
+  ensureUserReferralCode,
+  generateUniqueReferralCode,
+  ReferralPushNotification,
+} from '../services/referral.service';
+import { ensureWalletInTx } from '../services/wallet.service';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { hashPassword, verifyPassword } from '../utils/password';
 
@@ -13,6 +21,7 @@ const registerSchema = z.object({
   fullName: z.string().min(2).max(80),
   identifier: z.string().min(4).max(120),
   password: z.string().min(6).max(100),
+  referralCode: z.string().max(32).optional(),
 });
 
 const verifyOtpSchema = z.object({
@@ -55,7 +64,9 @@ async function issueAuthSession(userId: string, role: 'USER' | 'ADMIN') {
 }
 
 router.post('/register', validateBody(registerSchema), async (req, res: Response) => {
-  const { fullName, identifier, password } = req.body as z.infer<typeof registerSchema>;
+  const { fullName, identifier, password, referralCode } = req.body as z.infer<
+    typeof registerSchema
+  >;
   const trimmedId = identifier.trim().toLowerCase();
   const isEmail = trimmedId.includes('@');
 
@@ -69,37 +80,66 @@ router.post('/register', validateBody(registerSchema), async (req, res: Response
 
   const passwordHash = await hashPassword(password);
   const otpCode = String(Math.floor(1000 + Math.random() * 9000));
+  let referralPushQueue: ReferralPushNotification[] = [];
 
-  const user = await prisma.$transaction(async tx => {
-    const createdUser = await tx.user.create({
-      data: {
-        email: isEmail ? trimmedId : null,
-        phone: isEmail ? null : trimmedId,
-        passwordHash,
-        profile: {
-          create: {
-            profileCode: generateProfileCode(),
-            fullName: fullName.trim(),
-            displayName: fullName.trim(),
-            completenessScore: 30,
+  const createdUser = await prisma.$transaction(
+    async tx => {
+      const newReferralCode = await generateUniqueReferralCode(tx);
+
+      const created = await tx.user.create({
+        data: {
+          email: isEmail ? trimmedId : null,
+          phone: isEmail ? null : trimmedId,
+          passwordHash,
+          referralCode: newReferralCode,
+          profile: {
+            create: {
+              profileCode: generateProfileCode(),
+              fullName: fullName.trim(),
+              displayName: fullName.trim(),
+              completenessScore: 30,
+            },
           },
         },
-      },
-      include: { profile: true },
-    });
+        include: { profile: true },
+      });
 
-    await tx.otpCode.create({
-      data: {
-        identifier: trimmedId,
-        code: otpCode,
-        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-      },
-    });
+      await ensureWalletInTx(tx, created.id);
 
-    return createdUser;
-  });
+      if (referralCode && referralCode.trim()) {
+        const refResult = await applyReferralCodeOnRegistrationInTx(tx, {
+          newUserId: created.id,
+          newUserName: fullName.trim(),
+          rawReferralCode: referralCode,
+        });
+        referralPushQueue = refResult.notifications;
+      }
+
+      await tx.otpCode.create({
+        data: {
+          identifier: trimmedId,
+          code: otpCode,
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        },
+      });
+
+      return created;
+    },
+    { maxWait: 10000, timeout: 20000 }
+  );
+
+  const user = createdUser;
 
   const tokens = await issueAuthSession(user.id, user.role);
+
+  for (const push of referralPushQueue) {
+    void sendPushToUsers({
+      userIds: [push.userId],
+      title: push.title,
+      body: push.body,
+      data: { type: 'SYSTEM', route: push.route },
+    }).catch(() => {});
+  }
 
   res.status(201).json({
     success: true,
@@ -110,6 +150,7 @@ router.post('/register', validateBody(registerSchema), async (req, res: Response
         email: user.email,
         phone: user.phone,
         role: user.role,
+        referralCode: user.referralCode,
         isVerified: user.isVerified,
         profile: user.profile,
       },
@@ -212,6 +253,8 @@ router.post('/login', validateBody(loginSchema), async (req, res: Response) => {
 
   const tokens = await issueAuthSession(user.id, user.role);
 
+  const referralCode = await ensureUserReferralCode(user.id);
+
   res.json({
     success: true,
     data: {
@@ -220,6 +263,7 @@ router.post('/login', validateBody(loginSchema), async (req, res: Response) => {
         email: user.email,
         phone: user.phone,
         role: user.role,
+        referralCode,
         isVerified: user.isVerified,
         profile: user.profile,
       },
@@ -287,6 +331,8 @@ router.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) 
       email: true,
       phone: true,
       role: true,
+      referralCode: true,
+      referredByUserId: true,
       isVerified: true,
       isEmailVerified: true,
       isPhoneVerified: true,
@@ -304,9 +350,14 @@ router.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) 
     throw new ApiError(404, 'User not found');
   }
 
+  const referralCode = user.referralCode || (await ensureUserReferralCode(user.id));
+
   res.json({
     success: true,
-    data: user,
+    data: {
+      ...user,
+      referralCode,
+    },
   });
 });
 

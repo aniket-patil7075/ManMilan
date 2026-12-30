@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -22,6 +22,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   onSignUpSuccess,
 }) => {
   const router = useRouter();
+  const { ref: initialReferralParam } = useLocalSearchParams<{ ref?: string }>();
   const { colors, isDark } = useTheme();
   const updateDraft = useOnboardingDraftStore(state => state.updateDraft);
   const setAuth = useAuthStore(state => state.setAuth);
@@ -29,6 +30,10 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   const [fullName, setFullName] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [referralCodeOverride, setReferralCodeOverride] = useState<string | null>(null);
+  const referralCode =
+    referralCodeOverride ??
+    (typeof initialReferralParam === 'string' ? initialReferralParam.trim().toUpperCase() : '');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const [errors, setErrors] = useState<{
@@ -80,10 +85,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
     setIsLoading(true);
     try {
+      const trimmedReferral = referralCode.trim().toUpperCase();
       const session = await authApi.register({
         fullName: trimmedName,
         identifier: trimmedId,
         password,
+        ...(trimmedReferral ? { referralCode: trimmedReferral } : {}),
       });
 
       await setAuth(
@@ -225,6 +232,17 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
           error={errors.password}
           secureTextEntry
           showPasswordToggle
+          containerStyle={styles.inputSpacing}
+        />
+
+        <CustomTextInput
+          label="Referral Code (Optional)"
+          placeholder="e.g. MM8X4K2P"
+          value={referralCode}
+          onChangeText={text => setReferralCodeOverride(text.toUpperCase())}
+          leftIcon={<Ionicons name="gift-outline" size={18} color={colors.textMuted} />}
+          autoCapitalize="characters"
+          maxLength={24}
           containerStyle={styles.inputSpacing}
         />
 

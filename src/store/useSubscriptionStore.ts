@@ -31,8 +31,12 @@ interface SubscriptionState extends StoredPlanState {
   selectPlan: (
     planId: PlanTier,
     billingCycle: BillingCycle,
-    options?: { isAuthenticated?: boolean; paymentMethod?: string }
-  ) => Promise<{ message: string; mode?: string }>;
+    options?: { isAuthenticated?: boolean; paymentMethod?: string; useWallet?: boolean }
+  ) => Promise<{
+    message: string;
+    mode?: string;
+    wallet?: { balance: number; availableBalance: number };
+  }>;
   expireActivePlan: (isAuthenticated?: boolean) => Promise<{ message: string }>;
   cancelScheduledPlan: (subscriptionId: string, isAuthenticated?: boolean) => Promise<void>;
   resetPlan: () => Promise<void>;
@@ -162,6 +166,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   selectPlan: async (planId, billingCycle, options) => {
     const isAuthenticated = options?.isAuthenticated ?? false;
     const paymentMethod = options?.paymentMethod || 'upi';
+    const useWallet = options?.useWallet ?? false;
 
     if (isAuthenticated) {
       set({ isSyncing: true });
@@ -170,11 +175,12 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
           planId,
           billingCycle,
           paymentMethod,
+          useWallet,
         });
         const next = summaryToState(result.summary);
         set({ ...next, isSyncing: false });
         await asyncStorage.setItem(STORAGE_KEYS.USER_PLAN, next).catch(() => {});
-        return { mode: result.mode, message: result.message };
+        return { mode: result.mode, message: result.message, wallet: result.wallet };
       } catch (error) {
         set({ isSyncing: false });
         throw error;

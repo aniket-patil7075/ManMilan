@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
+  Gift,
   HeartHandshake,
   LayoutDashboard,
   LifeBuoy,
@@ -36,7 +37,10 @@ const NAV_GROUPS = [
   },
   {
     title: 'Engagement',
-    items: [{ href: '/notifications', label: 'Broadcast Alerts', icon: Bell }],
+    items: [
+      { href: '/referrals', label: 'Referrals & Rewards', icon: Gift },
+      { href: '/notifications', label: 'Broadcast Alerts', icon: Bell },
+    ],
   },
 ];
 
@@ -46,6 +50,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/matches': 'Matchmaking Activity',
   '/reports': 'Safety & Moderation',
   '/support': 'Support Tickets',
+  '/referrals': 'Referrals & Rewards',
   '/notifications': 'Broadcast Alerts',
 };
 

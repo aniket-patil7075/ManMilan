@@ -15,6 +15,7 @@ const activatePlanSchema = z.object({
   planId: z.enum(['free', 'premium', 'vip']),
   billingCycle: z.enum(['monthly', 'three_months', 'six_months', 'yearly']).default('monthly'),
   paymentMethod: z.string().max(40).optional(),
+  useWallet: z.boolean().optional(),
 });
 
 router.get('/current', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -27,7 +28,7 @@ router.post(
   requireAuth,
   validateBody(activatePlanSchema),
   async (req: AuthenticatedRequest, res: Response) => {
-    const { planId, billingCycle, paymentMethod } = req.body as z.infer<
+    const { planId, billingCycle, paymentMethod, useWallet } = req.body as z.infer<
       typeof activatePlanSchema
     >;
 
@@ -36,6 +37,7 @@ router.post(
       planId,
       billingCycle,
       paymentMethod,
+      useWallet,
     });
 
     res.json({
@@ -43,6 +45,7 @@ router.post(
       mode: result.mode,
       message: result.message,
       data: result.summary,
+      wallet: result.wallet,
     });
   }
 );

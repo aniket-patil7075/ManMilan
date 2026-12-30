@@ -41,6 +41,8 @@ export interface SideDrawerProps {
   onHomePress?: () => void;
   onMyProfilePress?: () => void;
   onUpgradePress?: () => void;
+  onWalletPress?: () => void;
+  onReferralPress?: () => void;
   onDarkModePress?: () => void;
   onBlockedUsersPress?: () => void;
   onMutedUsersPress?: () => void;
@@ -92,6 +94,8 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
   unreadAlertsCount = 3,
   onMyProfilePress,
   onUpgradePress,
+  onWalletPress,
+  onReferralPress,
   onDarkModePress,
   onBlockedUsersPress,
   onMutedUsersPress,
@@ -363,6 +367,39 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
             </View>
           </Pressable>
 
+          {/* Wallet & Referral Quick Access */}
+          <View style={styles.quickShortcutsRow}>
+            <Pressable
+              onPress={onWalletPress}
+              style={({ pressed }) => [
+                styles.quickShortcutChip,
+                {
+                  backgroundColor: isDark ? '#1B1A21' : '#F8FAFC',
+                  borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="wallet-outline" size={16} color="#10B981" />
+              <Text style={[styles.quickShortcutText, { color: colors.text }]}>Wallet</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={onReferralPress}
+              style={({ pressed }) => [
+                styles.quickShortcutChip,
+                {
+                  backgroundColor: isDark ? '#1B1A21' : '#FFF1F5',
+                  borderColor: isDark ? 'rgba(253, 76, 130, 0.28)' : '#FECDD3',
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="gift-outline" size={16} color="#FD4C82" />
+              <Text style={[styles.quickShortcutText, { color: '#FD4C82' }]}>Refer & Earn</Text>
+            </Pressable>
+          </View>
+
           {/* Menu Items List */}
           <ScrollView
             style={styles.menuList}
@@ -589,6 +626,25 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.9)',
     marginTop: 1,
     fontWeight: '500',
+  },
+  quickShortcutsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  quickShortcutChip: {
+    flex: 1,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  quickShortcutText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   avatarRing: {
     width: 50,

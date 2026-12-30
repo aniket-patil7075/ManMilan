@@ -35,7 +35,7 @@ type ProfileTab = 'all' | 'personal' | 'career' | 'family' | 'preferences';
 export const MyProfileScreen: React.FC = () => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const { logout, isAuthenticated } = useAuthStore();
+  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const { setThemePreference } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('all');
@@ -232,10 +232,9 @@ export const MyProfileScreen: React.FC = () => {
     }
   };
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
+    router.replace('/(auth)/logout' as never);
     setIsDrawerOpen(false);
-    await logout();
-    router.replace('/(auth)/login');
   };
 
   const handleToggleDarkMode = async () => {
@@ -915,6 +914,8 @@ export const MyProfileScreen: React.FC = () => {
         }}
         onMyProfilePress={() => setIsDrawerOpen(false)}
         onUpgradePress={() => navigateFromDrawer('/plans')}
+        onWalletPress={() => navigateFromDrawer('/wallet')}
+        onReferralPress={() => navigateFromDrawer('/referral')}
         onDarkModePress={handleToggleDarkMode}
         onBlockedUsersPress={() => navigateFromDrawer('/blocked-users')}
         onMutedUsersPress={() => navigateFromDrawer('/muted-users')}

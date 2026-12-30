@@ -111,11 +111,11 @@ export const AdminShell: React.FC<{ children: React.ReactNode }> = ({ children }
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-68 transform bg-white dark:bg-[#14131A] border-r border-slate-200/80 dark:border-white/10 transition-transform duration-200 lg:static lg:translate-x-0 flex flex-col ${
+        className={`fixed inset-y-0 left-0 z-40 w-68 shrink-0 transform bg-white dark:bg-[#14131A] border-r border-slate-200/80 dark:border-white/10 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 flex flex-col ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-white/10">
+        <div className="shrink-0 flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-white/10">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#FD4C82] to-[#C92558] text-white flex items-center justify-center font-extrabold shadow-md shadow-[#FD4C82]/25">
               M
@@ -138,7 +138,7 @@ export const AdminShell: React.FC<{ children: React.ReactNode }> = ({ children }
           </button>
         </div>
 
-        <nav className="flex-1 px-4 py-5 space-y-6 overflow-y-auto">
+        <nav className="flex-1 min-h-0 px-4 py-5 space-y-6 overflow-y-auto">
           {NAV_GROUPS.map(group => (
             <div key={group.title} className="space-y-1.5">
               <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -169,7 +169,7 @@ export const AdminShell: React.FC<{ children: React.ReactNode }> = ({ children }
           ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-100 dark:border-white/10 space-y-3">
+        <div className="shrink-0 p-4 border-t border-slate-100 dark:border-white/10 space-y-3 bg-white dark:bg-[#14131A]">
           <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 flex items-center justify-between">
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
